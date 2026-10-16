@@ -1,0 +1,827 @@
+/* cspell:disable */
+import { useEffect, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import Layout, { Icon, RED, DARK } from '../components/Layout'
+import { BloodBadge, StatusBadge, riskTone } from '../components/Badges'
+import ConfirmDialog from '../components/ConfirmDialog'
+import Toast from '../components/Toast'
+import { banUser, dismissFlag, getUserDetails } from '../services/api'
+
+const GREEN = '#00A63E'
+
+const TABS = [
+  { key: 'community', label: 'المراجعات المجتمعية' },
+  { key: 'kyc', label: 'وثائق KYC' },
+  { key: 'ai', label: 'تحليل AI والبيانات' },
+]
+
+/* ---------- عناصر صغيرة ---------- */
+function Stars({ value }) {
+  return (
+    <div className="flex items-center gap-0.5" aria-label={`${value} من 5`}>
+      {[1, 2, 3, 4, 5].map((i) => (
+        <svg key={i} width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M12 2.8l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.7 6.1 20.8l1.2-6.5L2.5 9.7l6.6-.9z"
+            fill={i <= value ? '#FBBF24' : 'none'}
+            stroke={i <= value ? '#FBBF24' : '#D1D5DC'}
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ))}
+    </div>
+  )
+}
+
+function Card({ children, className = '' }) {
+  return (
+    <section
+      className={`overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm ${className}`}
+    >
+      {children}
+    </section>
+  )
+}
+
+function CardHeader({ title, aside }) {
+  return (
+    <div className="flex items-center justify-between px-6 py-[20px]">
+      <div className="text-base font-bold" style={{ color: '#101828' }}>
+        {title}
+      </div>
+      {aside}
+    </div>
+  )
+}
+
+function Empty({ children }) {
+  return (
+    <div className="border-t border-gray-100 px-6 py-10 text-center text-sm text-slate-400">
+      {children}
+    </div>
+  )
+}
+
+// إعدادات نافذة التأكيد حسب نوع العملية
+function dialogProps(kind, user) {
+  return kind === 'ban'
+    ? {
+        icon: 'ban',
+        color: RED,
+        soft: '#FFE2E2',
+        title: 'حظر المستخدم',
+        text: `هل أنت متأكد من حظر "${user.name}"؟ لن يتمكن من الوصول للمنصة بعد الآن.`,
+        confirmLabel: 'تأكيد الحظر',
+      }
+    : {
+        icon: 'shield',
+        color: GREEN,
+        soft: '#DCFCE7',
+        title: 'تبرئة المستخدم',
+        text: `هل تؤكد تبرئة "${user.name}" وإزالة راية الذكاء الاصطناعي عنه؟`,
+        confirmLabel: 'تبرئة وإزالة الراية',
+      }
+}
+
+/* ---------- عرض الصورة بحجم كبير ---------- */
+function Lightbox({ image, onClose }) {
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <div
+      className="qt-overlay is-blur"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <img src={image.src} alt={image.label} className="qt-lightbox-img" role="dialog" aria-modal="true" />
+    </div>
+  )
+}
+
+/* ---------- كارت بيانات المستخدم ---------- */
+function ProfileCard({ user, busy, onBan, onDismiss }) {
+  const meta = [
+    <span key="email" dir="ltr">
+      {user.email}
+    </span>,
+    <span key="phone" dir="ltr">
+      {user.phone}
+    </span>,
+    <span key="city">{user.city}</span>,
+    <span key="joined">
+      انضم <span dir="ltr">{user.joinedAt}</span>
+    </span>,
+  ]
+
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center justify-between gap-[16px] p-6">
+        <div className="flex items-center gap-[16px]">
+          <div
+            className="flex shrink-0 items-center justify-center font-bold text-white"
+            style={{
+              width: 64,
+              height: 64,
+              borderRadius: 16,
+              fontSize: 28,
+              background: user.avatarColor,
+            }}
+          >
+            {user.name.trim()[0]}
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-[12px]">
+              <div className="text-2xl font-bold" style={{ color: '#101828' }}>
+                {user.name}
+              </div>
+              <StatusBadge status={user.status} />
+              <BloodBadge type={user.bloodType} />
+            </div>
+            <div
+              className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px]"
+              style={{ color: '#99A1AF' }}
+            >
+              {meta.map((item, i) => (
+                <span key={i} className="flex items-center gap-2.5">
+                  {i > 0 && <span style={{ fontSize: 8 }}>●</span>}
+                  {item}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-[12px]">
+          {user.status === 'review' && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onDismiss}
+              className="qt-act inline-flex items-center gap-2"
+              style={{ background: GREEN }}
+            >
+              <Icon name="check" size={16} strokeWidth={2.2} />
+              <span>تبرئة وإزالة الراية</span>
+            </button>
+          )}
+          {user.status === 'banned' ? (
+            <span className="qt-banned-pill">محظور بالفعل</span>
+          ) : (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onBan}
+              className="qt-act inline-flex items-center gap-2"
+              style={{ background: RED }}
+            >
+              <Icon name="ban" size={16} />
+              <span>حظر المستخدم</span>
+            </button>
+          )}
+        </div>
+      </div>
+    </Card>
+  )
+}
+
+/* ---------- التابات ---------- */
+function Tabs({ value, onChange }) {
+  return (
+    <div
+      role="tablist"
+      className="qt-tabs inline-flex items-center gap-1 self-start rounded-xl border border-gray-100 bg-white p-1 shadow-sm"
+    >
+      {TABS.map((t) => (
+        <button
+          key={t.key}
+          type="button"
+          role="tab"
+          aria-selected={value === t.key}
+          onClick={() => onChange(t.key)}
+          className={`qt-tab ${value === t.key ? 'is-active' : ''}`}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function CommunityReviews({ reviews }) {
+  return (
+    <Card>
+      <CardHeader title="تقييمات المجتمع" />
+      {reviews.length === 0 ? (
+        <Empty>لا توجد تقييمات لهذا المستخدم</Empty>
+      ) : (
+        reviews.map((r) => (
+          <div key={r.id} className="border-t border-gray-100 px-6 py-[20px]">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div
+                  className="flex shrink-0 items-center justify-center rounded-full text-sm font-semibold"
+                  style={{ width: 34, height: 34, background: '#F3F4F6', color: '#364153' }}
+                >
+                  {r.author.trim()[0]}
+                </div>
+                <span className="text-sm font-semibold" style={{ color: '#101828' }}>
+                  {r.author}
+                </span>
+                <span dir="ltr" className="text-xs" style={{ color: '#99A1AF' }}>
+                  {r.date}
+                </span>
+              </div>
+              <Stars value={r.rating} />
+            </div>
+            <p className="mb-0 mt-[12px] text-sm" style={{ color: '#6A7282' }}>
+              {r.comment}
+            </p>
+          </div>
+        ))
+      )}
+    </Card>
+  )
+}
+
+const NOSHOW_COLUMNS = [
+  { label: 'التاريخ', width: '25%' },
+  { label: 'المستشفى', width: '27%' },
+  { label: 'فصيلة الدم', width: '26%' },
+  { label: 'المريض', width: '22%' },
+]
+
+function NoShows({ items }) {
+  return (
+    <Card>
+      <CardHeader
+        title="سجل التخاذل (عدم الحضور)"
+        aside={
+          <span
+            className="whitespace-nowrap text-xs"
+            style={{
+              padding: '4px 12px',
+              borderRadius: 999,
+              background: '#FFF7ED',
+              border: '1px solid #FFE4C4',
+              color: '#F54900',
+            }}
+          >
+            {items.length} حالة مسجلة
+          </span>
+        }
+      />
+      {items.length === 0 ? (
+        <Empty>لا توجد حالات تخاذل مسجلة</Empty>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="qt-noshow-table">
+            <colgroup>
+              {NOSHOW_COLUMNS.map((c, i) => (
+                <col key={i} style={{ width: c.width }} />
+              ))}
+            </colgroup>
+            <thead>
+              <tr>
+                {NOSHOW_COLUMNS.map((c, i) => (
+                  <th key={i} scope="col">
+                    {c.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((n) => (
+                <tr key={n.id}>
+                  <td>
+                    <span dir="ltr" style={{ color: '#6A7282' }}>
+                      {n.date}
+                    </span>
+                  </td>
+                  <td style={{ color: '#101828' }}>{n.hospital}</td>
+                  <td>
+                    <BloodBadge type={n.bloodType} size="sm" />
+                  </td>
+                  <td style={{ color: '#6A7282' }}>{n.patient}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+// صورة بطاقة واحدة (الرابط بييجي من الـ API). الضغط عليها بيفتحها بحجم كبير
+function IdImage({ label, src, onOpen }) {
+  return (
+    <div className="min-w-0">
+      <div className="mb-[12px] flex items-center gap-2 text-sm" style={{ color: '#364153' }}>
+        <Icon name="shield" size={18} />
+        <span>{label}</span>
+      </div>
+      {src ? (
+        <button
+          type="button"
+          className="qt-id-link"
+          onClick={() => onOpen({ src, label })}
+          aria-label={`عرض ${label} بحجم كبير`}
+        >
+          <img src={src} alt={label} className="qt-id-img" />
+        </button>
+      ) : (
+        <div
+          className="qt-id-img flex items-center justify-center text-sm text-slate-400"
+          style={{ background: '#F9FAFB', border: '1px dashed #E5E7EB' }}
+        >
+          لم يتم رفع الصورة
+        </div>
+      )}
+    </div>
+  )
+}
+
+function KycDocs({ user, onOpen }) {
+  return (
+    <Card>
+      <div className="px-6 pt-[24px] pb-[24px]">
+        <div className="mb-[20px] text-base font-bold" style={{ color: '#101828' }}>
+          وثائق التحقق من الهوية (KYC)
+        </div>
+
+        <div className="qt-id-grid">
+          <IdImage label="وجه البطاقة الأمامي" src={user.kyc?.front} onOpen={onOpen} />
+          <IdImage label="وجه البطاقة الخلفي" src={user.kyc?.back} onOpen={onOpen} />
+        </div>
+
+        <div
+          className="mt-[24px] text-[13px]"
+          style={{
+            padding: '14px 16px',
+            borderRadius: 12,
+            background: '#EFF6FF',
+            border: '1px solid #DBEAFE',
+            color: '#1447E6',
+          }}
+        >
+          <b>تعليمات:</b> تحقق من مطابقة الاسم والرقم القومي مع البيانات المدخلة في النظام. الرقم القومي المسجّل:{' '}
+          <b dir="ltr" className="qt-mono-id">
+            {user.nationalId}
+          </b>
+        </div>
+      </div>
+    </Card>
+  )
+}
+
+/* ---------- تحليل AI والبيانات ---------- */
+const RISK_BADGE = {
+  high: { label: 'مرتفع', bg: '#FFF7ED', border: '#FFD6A8', color: '#F54900' },
+  mid: { label: 'متوسط', bg: '#FFFBEB', border: '#FEE685', color: '#D08700' },
+  low: { label: 'منخفض', bg: '#F0FDF4', border: '#B9F8CF', color: '#00A63E' },
+}
+const riskLevel = (v) => (v >= 70 ? 'high' : v >= 30 ? 'mid' : 'low')
+
+// دايرة تقدم: بتبدأ من فوق وبتلف مع عقارب الساعة
+function Ring({ value, size, stroke, color }) {
+  const v = Math.min(100, Math.max(0, value))
+  const r = (size - stroke) / 2
+  const c = 2 * Math.PI * r
+  return (
+    <div className="relative" style={{ width: size, height: size }}>
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        style={{ transform: 'rotate(-90deg)' }}
+        aria-hidden="true"
+      >
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#E5E7EB" strokeWidth={stroke} />
+        {v > 0 && (
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            fill="none"
+            stroke={color}
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={`${(c * v) / 100} ${c}`}
+          />
+        )}
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center" dir="ltr">
+        <div style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color }}>{value}</div>
+        <div style={{ fontSize: 11, color: '#99A1AF', marginTop: 4 }}>/ 100</div>
+      </div>
+    </div>
+  )
+}
+
+function ScoreCard({ user }) {
+  const tone = riskTone(user.risk)
+  const badge = RISK_BADGE[riskLevel(user.risk)]
+  return (
+    <Card>
+      <div className="px-[20px] pt-[20px] pb-[24px]">
+        <div className="text-center text-sm font-bold" style={{ color: '#101828' }}>
+          مؤشرات التقييم
+        </div>
+
+        <div className="mt-[14px] flex flex-col items-center">
+          <Ring value={user.risk} size={122} stroke={8} color={tone.bar} />
+          <div className="mt-[6px] text-xs" style={{ color: '#99A1AF' }}>
+            مؤشر الخطورة
+          </div>
+          <span
+            className="mt-[6px] text-xs font-semibold"
+            style={{
+              padding: '2px 12px',
+              borderRadius: 999,
+              background: badge.bg,
+              border: `1px solid ${badge.border}`,
+              color: badge.color,
+            }}
+          >
+            {badge.label}
+          </span>
+        </div>
+
+        <div className="my-[18px] border-t border-gray-100" />
+
+        <div className="flex flex-col items-center">
+          <Ring value={user.trust} size={102} stroke={7} color="#00A63E" />
+          <div className="mt-[8px] text-xs" style={{ color: '#99A1AF' }}>
+            نقاط الثقة
+          </div>
+        </div>
+      </div>
+    </Card>
+  )
+}
+
+function QuickStats({ user }) {
+  const stats = user.stats ?? {}
+  const noShows = stats.noShows ?? 0
+  const rows = [
+    { label: 'مرات التبرع', value: stats.donations ?? 0, color: '#00A63E' },
+    { label: 'حالات التخاذل', value: noShows, color: noShows > 0 ? '#F54900' : '#00A63E' },
+    {
+      label: 'الرقم القومي',
+      value: <span dir="ltr">{`${user.nationalId.slice(0, 8)}****`}</span>,
+      color: '#6A7282',
+      mono: true,
+    },
+  ]
+  return (
+    <Card>
+      <div className="px-[20px] pt-[16px] pb-[6px] text-sm font-bold" style={{ color: '#101828' }}>
+        إحصائيات سريعة
+      </div>
+      {rows.map((r) => (
+        <div
+          key={r.label}
+          className="flex items-center justify-between border-t border-gray-100 px-[20px] py-[11px] text-[13px]"
+        >
+          <span style={{ color: '#99A1AF' }}>{r.label}</span>
+          <span className={r.mono ? 'qt-mono-id' : ''} style={{ color: r.color, fontWeight: r.mono ? 500 : 700 }}>
+            {r.value}
+          </span>
+        </div>
+      ))}
+    </Card>
+  )
+}
+
+function AiReport({ ai }) {
+  const warnings = ai?.warnings ?? []
+  return (
+    <Card className="flex h-full flex-col">
+      <div className="flex items-center gap-[12px] border-b border-gray-100 px-6 py-[16px]">
+        <div
+          className="flex shrink-0 items-center justify-center"
+          style={{ width: 32, height: 32, borderRadius: 8, background: '#FFEDD4', color: '#F54900' }}
+        >
+          <Icon name="monitor" size={18} />
+        </div>
+        <div className="text-base font-bold" style={{ color: '#101828' }}>
+          تقرير تحليل الذكاء الاصطناعي
+        </div>
+      </div>
+
+      {warnings.length === 0 ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-[12px] py-16">
+          <div
+            className="flex items-center justify-center"
+            style={{ width: 56, height: 56, borderRadius: 999, background: '#DCFCE7', color: '#00A63E' }}
+          >
+            <Icon name="shield" size={26} />
+          </div>
+          <div className="text-[13px]" style={{ color: '#99A1AF' }}>
+            لا توجد تحذيرات — السجل نظيف
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-[12px] p-[20px]">
+          {warnings.map((w, i) => (
+            <div
+              key={i}
+              className="flex items-center gap-[12px] text-sm"
+              style={{
+                padding: '14px 16px',
+                borderRadius: 12,
+                background: '#FFF7ED',
+                border: '1px solid #FFEDD4',
+                color: '#9F2D00',
+              }}
+            >
+              <span
+                className="flex shrink-0 items-center justify-center text-xs font-bold"
+                style={{ width: 28, height: 28, borderRadius: 999, background: '#FFEDD4', color: '#CA3500' }}
+              >
+                {i + 1}
+              </span>
+              <span>{w}</span>
+            </div>
+          ))}
+
+          {ai?.recommendation && (
+            <div
+              className="mt-[4px] flex items-center gap-[12px] text-[13px]"
+              style={{
+                padding: '12px 16px',
+                borderRadius: 12,
+                background: '#FEFCE8',
+                border: '1px solid #FEF3C6',
+                color: '#894B00',
+              }}
+            >
+              <Icon name="alert" size={20} style={{ color: '#D08700', flexShrink: 0 }} />
+              <span>
+                <b>توصية AI:</b> {ai.recommendation}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
+  )
+}
+
+function AiTab({ user }) {
+  return (
+    <div className="qt-ai-grid">
+      <div className="flex min-w-0 flex-col gap-[16px]">
+        <ScoreCard user={user} />
+        <QuickStats user={user} />
+      </div>
+      <div className="min-w-0">
+        <AiReport ai={user.ai} />
+      </div>
+    </div>
+  )
+}
+
+/* ---------- الصفحة ---------- */
+export default function UserDetails() {
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const [user, setUser] = useState(null)
+  const [error, setError] = useState('')
+  const [tab, setTab] = useState('community')
+  const [busy, setBusy] = useState(false)
+  const [toast, setToast] = useState(null)
+  const [confirm, setConfirm] = useState(null) // 'ban' | 'dismiss' | null
+  const [viewer, setViewer] = useState(null) // صورة KYC المفتوحة
+  const [query, setQuery] = useState('')
+
+  useEffect(() => {
+    let alive = true
+    setUser(null)
+    setError('')
+    getUserDetails(id)
+      .then((d) => alive && setUser(d))
+      .catch((e) => alive && setError(e.message))
+    return () => {
+      alive = false
+    }
+  }, [id])
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = setTimeout(() => setToast(null), 3000)
+    return () => clearTimeout(timer)
+  }, [toast])
+
+  // بينفذ الأكشن اللي اتأكد منه، ويحدّث الحالة، ويظهر رسالة
+  const ACTIONS = {
+    ban: [banUser, 'تم حظر المستخدم'],
+    dismiss: [dismissFlag, 'تمت التبرئة وإزالة الراية'],
+  }
+  const runConfirmed = async () => {
+    const [action, message] = ACTIONS[confirm]
+    setBusy(true)
+    try {
+      const res = await action(user.id)
+      setUser((u) => ({ ...u, status: res.status }))
+      setToast({ text: message })
+    } catch (e) {
+      setToast({ text: e.message, error: true })
+    } finally {
+      setBusy(false)
+      setConfirm(null)
+    }
+  }
+
+  const goBack = () => navigate('/users')
+
+  return (
+    <Layout title={user?.name ?? 'تفاصيل المستخدم'} query={query} onQuery={setQuery}>
+      <style>{`
+        .qt-back {
+          background: transparent;
+          border: 0;
+          padding: 0;
+          color: #6A7282;
+          font-size: 14px;
+          cursor: pointer;
+          transition: color .15s ease;
+        }
+        .qt-back:hover { color: #101828; }
+
+        .qt-act {
+          height: 40px;
+          padding: 0 18px;
+          border: 0;
+          border-radius: 10px;
+          color: #FFFFFF;
+          font-size: 14px;
+          font-weight: 600;
+          cursor: pointer;
+          box-shadow: 0 4px 10px -2px rgba(16, 24, 40, .18);
+          transition: filter .15s ease, transform .1s ease, opacity .15s ease;
+        }
+        .qt-act:hover:not(:disabled) { filter: brightness(.93); }
+        .qt-act:active:not(:disabled) { transform: scale(0.96); }
+        .qt-act:disabled { opacity: .6; cursor: default; }
+        .qt-act:focus-visible { outline: 2px solid ${DARK}; outline-offset: 2px; }
+
+        .qt-tab {
+          height: 36px;
+          padding: 0 18px;
+          border: 0;
+          border-radius: 8px;
+          background: transparent;
+          color: #6A7282;
+          font-size: 13px;
+          white-space: nowrap;
+          cursor: pointer;
+          transition: background-color .15s ease, color .15s ease;
+        }
+        .qt-tab:hover { color: #101828; }
+        .qt-tab.is-active,
+        .qt-tab.is-active:hover { background: ${DARK}; color: #FFFFFF; }
+        .qt-tab:focus-visible { outline: 2px solid ${RED}; outline-offset: 2px; }
+
+        .qt-id-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 24px;
+        }
+        @media (max-width: 767px) { .qt-id-grid { grid-template-columns: 1fr; } }
+        .qt-id-link {
+          display: block;
+          width: 100%;
+          padding: 0;
+          border: 0;
+          background: none;
+          border-radius: 12px;
+          cursor: zoom-in;
+        }
+        .qt-id-link:focus-visible { outline: 2px solid ${RED}; outline-offset: 2px; }
+        .qt-id-img {
+          display: block;
+          width: 100%;
+          aspect-ratio: 527 / 325;
+          object-fit: cover;
+          border-radius: 12px;
+        }
+        .qt-mono-id {
+          font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Courier New', monospace;
+          letter-spacing: .02em;
+        }
+
+        .qt-banned-pill {
+          display: inline-flex;
+          align-items: center;
+          height: 40px;
+          padding: 0 18px;
+          border-radius: 10px;
+          background: #FEF2F2;
+          border: 1px solid #FFC9C9;
+          color: #C10007;
+          font-size: 14px;
+        }
+
+        .qt-ai-grid {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+          gap: 20px;
+          align-items: stretch;
+        }
+        @media (max-width: 991px) { .qt-ai-grid { grid-template-columns: 1fr; } }
+
+        .qt-lightbox-img {
+          max-width: 92vw;
+          max-height: 88vh;
+          object-fit: contain;
+          border-radius: 8px;
+        }
+
+        .qt-noshow-table {
+          width: 100%;
+          min-width: 640px;
+          table-layout: fixed;
+          border-collapse: collapse;
+        }
+        .qt-noshow-table th {
+          height: 40px;
+          padding: 0 24px;
+          text-align: start;
+          font-size: 12px;
+          font-weight: 600;
+          color: #99A1AF;
+          background: #F9FAFB;
+        }
+        .qt-noshow-table td {
+          padding: 12px 24px;
+          font-size: 14px;
+          vertical-align: middle;
+        }
+        .qt-noshow-table tbody tr { border-top: 1px solid #F3F4F6; }
+      `}</style>
+
+      {error ? (
+        <div className="py-20 text-center">
+          <div className="mb-4 text-sm" style={{ color: RED }}>
+            {error}
+          </div>
+          <button type="button" className="qt-back" onClick={goBack}>
+            العودة لإدارة المستخدمين
+          </button>
+        </div>
+      ) : !user ? (
+        <div className="py-20 text-center text-sm text-slate-400">جاري التحميل...</div>
+      ) : (
+        <div className="flex flex-col gap-[20px]">
+          {/* اتجاه الشمال زي التصميم: السهم قبل النص */}
+          <div dir="ltr">
+            <button type="button" className="qt-back inline-flex items-center gap-2" onClick={goBack}>
+              <Icon name="chevron" size={16} />
+              <span dir="rtl">العودة لإدارة المستخدمين</span>
+            </button>
+          </div>
+
+          <ProfileCard
+            user={user}
+            busy={busy}
+            onBan={() => setConfirm('ban')}
+            onDismiss={() => setConfirm('dismiss')}
+          />
+
+          <div className="flex flex-col gap-[20px]">
+            <Tabs value={tab} onChange={setTab} />
+            {tab === 'community' && (
+              <>
+                <CommunityReviews reviews={user.reviews} />
+                <NoShows items={user.noShows} />
+              </>
+            )}
+            {tab === 'kyc' && <KycDocs user={user} onOpen={setViewer} />}
+            {tab === 'ai' && <AiTab user={user} />}
+          </div>
+        </div>
+      )}
+
+      {confirm && user && (
+        <ConfirmDialog
+          {...dialogProps(confirm, user)}
+          busy={busy}
+          onConfirm={runConfirmed}
+          onClose={() => setConfirm(null)}
+        />
+      )}
+      {viewer && <Lightbox image={viewer} onClose={() => setViewer(null)} />}
+
+      <Toast toast={toast} />
+    </Layout>
+  )
+}
