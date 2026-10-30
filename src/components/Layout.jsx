@@ -1,10 +1,10 @@
 /* cspell:disable */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import logo from '../assets/logo-light.png'
 import wordmark from '../assets/wordmark.png'
 import qatrahText from '../assets/qatrah-text.png'
-import ConfirmDialog from './ConfirmDialog'
+import ConfirmDialog from './Confirmdialog'
 import { getShell, logout } from '../services/api'
 
 /* ---------- ألوان مشتركة ---------- */
@@ -84,6 +84,7 @@ const ICONS = {
   ),
   plus: <path d="M12 5v14M5 12h14" />,
   trash: <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />,
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   lock: (
     <>
       <rect x="4.5" y="10.5" width="15" height="10" rx="2" />
@@ -125,15 +126,17 @@ export function Icon({ name, size = 20, ...rest }) {
 }
 
 /* ---------- القائمة الجانبية ---------- */
-function Sidebar({ admin, menu }) {
+// محتوى القائمة الجانبية (بيتستخدم في السايد بار العادي وفي الدرج بتاع الموبايل)
+function SidebarContent({ admin, menu, onNavigate }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
+  const go = (path) => {
+    navigate(path)
+    if (onNavigate) onNavigate()
+  }
 
   return (
-    <aside
-      className="sticky top-0 hidden h-screen shrink-0 flex-col text-white lg:flex"
-      style={{ background: DARK, width: 'clamp(232px, 17.3vw, 272px)' }}
-    >
+    <div className="flex h-full flex-col overflow-y-auto text-white" style={{ background: DARK }}>
       <div className="px-5 pt-7 pb-5 text-center">
         <div className="flex items-center justify-center gap-3">
           <img src={logo} alt="" style={{ height: 66 }} />
@@ -157,7 +160,7 @@ function Sidebar({ admin, menu }) {
               <button
                 key={item.key}
                 type="button"
-                onClick={() => item.path && navigate(item.path)}
+                onClick={() => item.path && go(item.path)}
                 className={`qt-nav flex w-full items-center gap-3 px-3.5 text-start ${
                   isActive ? 'is-active' : ''
                 }`}
@@ -191,7 +194,7 @@ function Sidebar({ admin, menu }) {
         <button
           type="button"
           aria-label="الملف الشخصي"
-          onClick={() => navigate('/profile')}
+          onClick={() => go('/profile')}
           className={`qt-userbox flex w-full items-center gap-3 text-start ${
             pathname === '/profile' ? 'is-active' : ''
           }`}
@@ -211,7 +214,47 @@ function Sidebar({ admin, menu }) {
           </div>
         </button>
       </div>
+    </div>
+  )
+}
+
+function Sidebar({ admin, menu }) {
+  return (
+    <aside
+      className="sticky top-0 hidden h-screen shrink-0 lg:block"
+      style={{ width: 'clamp(232px, 17.3vw, 272px)' }}
+    >
+      <SidebarContent admin={admin} menu={menu} />
     </aside>
+  )
+}
+
+// الدرج (القائمة الجانبية على الموبايل والتابلت)
+function Drawer({ open, onClose, admin, menu }) {
+  useEffect(() => {
+    if (!open) return undefined
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = prev
+    }
+  }, [open, onClose])
+
+  return (
+    <div className={`qt-drawer ${open ? 'is-open' : ''}`} aria-hidden={!open}>
+      <div className="qt-drawer-backdrop" onClick={onClose} />
+      <div className="qt-drawer-panel" role="dialog" aria-modal="true" aria-label="القائمة الرئيسية">
+        <button type="button" className="qt-drawer-close" aria-label="إغلاق القائمة" onClick={onClose}>
+          <Icon name="x" size={18} />
+        </button>
+        <SidebarContent admin={admin} menu={menu} onNavigate={onClose} />
+      </div>
+    </div>
   )
 }
 
@@ -310,14 +353,15 @@ function UserMenu({ admin }) {
 }
 
 /* ---------- الشريط العلوي ---------- */
-function Topbar({ admin, title, query, onQuery }) {
-  const navigate = useNavigate()
+function Topbar({ admin, title, query, onQuery, onMenu }) {
   return (
-    <header
-      className="grid grid-cols-3 items-center border-b border-gray-100 bg-white px-6"
-      style={{ height: 72 }}
-    >
-      <div className="relative w-full justify-self-start" style={{ maxWidth: 360 }}>
+    <header className="qt-topbar">
+      {/* زرار القائمة (بيظهر على الموبايل والتابلت بس) */}
+      <button type="button" className="qt-tb-menu" aria-label="فتح القائمة" onClick={onMenu}>
+        <Icon name="menu" size={22} />
+      </button>
+
+      <div className="qt-tb-search relative">
         <input
           type="text"
           value={query}
@@ -341,22 +385,9 @@ function Topbar({ admin, title, query, onQuery }) {
         />
       </div>
 
-      <div className="text-center text-base font-bold text-slate-900">{title}</div>
+      <div className="qt-tb-title">{title}</div>
 
-      <div className="flex items-center gap-4 justify-self-end">
-        <button
-          type="button"
-          aria-label="الإشعارات"
-          onClick={() => navigate('/inbox')}
-          className="relative text-slate-700"
-          style={{ background: 'transparent', border: 0, padding: 4, cursor: 'pointer' }}
-        >
-          <Icon name="bell" size={22} />
-          <span
-            className="absolute rounded-full"
-            style={{ top: 2, right: 4, width: 8, height: 8, background: RED }}
-          />
-        </button>
+      <div className="qt-tb-actions">
         <UserMenu admin={admin} />
       </div>
     </header>
@@ -371,6 +402,8 @@ export default function Layout({
   children,
 }) {
   const [shell, setShell] = useState(null)
+  const [drawer, setDrawer] = useState(false)
+  const closeDrawer = useCallback(() => setDrawer(false), [])
 
   useEffect(() => {
     let alive = true
@@ -405,6 +438,73 @@ export default function Layout({
         .qt-userbox { background: transparent; cursor: pointer; transition: background-color .15s ease; }
         .qt-userbox:hover, .qt-userbox.is-active { background: rgba(255, 255, 255, .06); }
         .qt-userbox:focus-visible { outline: 2px solid ${RED}; outline-offset: 1px; }
+
+        /* ---- الشريط العلوي ---- */
+        .qt-topbar {
+          position: sticky; top: 0; z-index: 40;
+          display: grid; align-items: center;
+          grid-template-columns: 1fr 1fr 1fr;
+          grid-template-areas: "search title actions";
+          min-height: 72px; padding: 0 24px;
+          background: #FFFFFF; border-bottom: 1px solid #F3F4F6;
+        }
+        .qt-tb-menu {
+          display: none; grid-area: menu;
+          align-items: center; justify-content: center;
+          width: 40px; height: 40px; padding: 0;
+          border: 1px solid #E5E7EB; border-radius: 12px;
+          background: #FFFFFF; color: #364153; cursor: pointer;
+          transition: background-color .15s ease;
+        }
+        .qt-tb-menu:hover { background: #F9FAFB; }
+        .qt-tb-menu:focus-visible { outline: 2px solid ${RED}; outline-offset: 2px; }
+        .qt-tb-search { grid-area: search; justify-self: start; width: 100%; max-width: 360px; }
+        .qt-tb-title {
+          grid-area: title; text-align: center; font-size: 16px; font-weight: 700; color: #0F172A;
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .qt-tb-actions { grid-area: actions; justify-self: end; display: flex; align-items: center; }
+        .qt-main { padding: 24px; }
+
+        /* ---- الدرج (القائمة الجانبية على الموبايل) ---- */
+        .qt-drawer { position: fixed; inset: 0; z-index: 55; visibility: hidden; pointer-events: none; transition: visibility 0s .25s; }
+        .qt-drawer.is-open { visibility: visible; pointer-events: auto; transition-delay: 0s; }
+        .qt-drawer-backdrop {
+          position: absolute; inset: 0; background: rgba(0, 0, 0, .5);
+          opacity: 0; transition: opacity .25s ease;
+        }
+        .qt-drawer.is-open .qt-drawer-backdrop { opacity: 1; }
+        .qt-drawer-panel {
+          position: absolute; top: 0; bottom: 0; right: 0;
+          width: min(288px, 86vw); background: ${DARK};
+          transform: translateX(100%); transition: transform .25s ease;
+          box-shadow: -10px 0 30px rgba(0, 0, 0, .25);
+        }
+        .qt-drawer.is-open .qt-drawer-panel { transform: none; }
+        .qt-drawer-close {
+          position: absolute; top: 12px; left: 12px; z-index: 1;
+          display: flex; align-items: center; justify-content: center;
+          width: 34px; height: 34px; padding: 0; border: 0; border-radius: 10px;
+          background: rgba(255, 255, 255, .06); color: #D1D5DC; cursor: pointer;
+          transition: background-color .15s ease, color .15s ease;
+        }
+        .qt-drawer-close:hover { background: rgba(255, 255, 255, .12); color: #FFFFFF; }
+
+        @media (max-width: 1023px) {
+          .qt-topbar {
+            grid-template-columns: auto 1fr auto;
+            grid-template-rows: 64px auto;
+            grid-template-areas: "menu title actions" "search search search";
+            padding: 0 16px;
+          }
+          .qt-tb-menu { display: flex; }
+          .qt-tb-title { padding: 0 12px; font-size: 15px; }
+          .qt-tb-search { max-width: none; margin-bottom: 12px; }
+          .qt-main { padding: 16px; }
+        }
+        @media (min-width: 1024px) {
+          .qt-drawer { display: none; }
+        }
 
         /* ---- قائمة المشرف ---- */
         .qt-avatar { transition: box-shadow .15s ease; }
@@ -506,10 +606,17 @@ export default function Layout({
       `}</style>
 
       <Sidebar admin={shell?.admin} menu={shell?.menu ?? []} />
+      <Drawer open={drawer} onClose={closeDrawer} admin={shell?.admin} menu={shell?.menu ?? []} />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar admin={shell?.admin} title={title} query={query} onQuery={onQuery} />
-        <main className="p-6">{children}</main>
+        <Topbar
+          admin={shell?.admin}
+          title={title}
+          query={query}
+          onQuery={onQuery}
+          onMenu={() => setDrawer(true)}
+        />
+        <main className="qt-main">{children}</main>
       </div>
     </div>
   )

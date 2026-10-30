@@ -8,7 +8,6 @@ import {
   userExtras,
   reports,
   deletedAccounts,
-  inboxNotifications,
   adminProfile,
   admins,
 } from '../data/mockData'
@@ -201,27 +200,6 @@ export async function sendBroadcast({ title, body, target_topic = 'all_users' })
     return { message: 'sent' }
   }
   return post('/admin/broadcast', { title, body, target_topic })
-}
-
-/* ---------- صندوق الإشعارات (الجرس فوق) ----------
-   ملحوظة: ملف الـ endpoints اللي بعتهولي مفيهوش endpoints للصندوق ده،
-   فالمسارات اللي تحت مؤقتة — عدّلها لما الباك إند يحددها. */
-export async function getInbox() {
-  if (USE_MOCK) {
-    await delay(400)
-    return inboxNotifications
-  }
-  return get('/admin/notifications')
-}
-
-export async function markNotificationRead(id) {
-  if (USE_MOCK) return { ok: true }
-  return post(`/admin/notifications/${id}/read`)
-}
-
-export async function markAllNotificationsRead() {
-  if (USE_MOCK) return { ok: true }
-  return post('/admin/notifications/read-all')
 }
 
 /* ---------- الملف الشخصي ---------- */

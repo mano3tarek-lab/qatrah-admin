@@ -75,10 +75,7 @@ function StatCard({ stat }) {
 /* ---------- التنبيهات العاجلة ---------- */
 function AlertRow({ item, onReview }) {
   return (
-    <div
-      dir="ltr"
-      className="qt-alert-row flex items-center justify-between gap-4 border-t border-gray-100 px-6 py-4"
-    >
+    <div className="qt-alert-row flex items-center justify-between gap-4 border-t border-gray-100 px-6 py-4">
       <div className="flex min-w-0 items-center gap-3">
         <div
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full font-bold text-white"

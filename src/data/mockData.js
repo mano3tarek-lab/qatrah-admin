@@ -274,20 +274,6 @@ export const deletedAccounts = [
   { id: 4, name: 'ريم أسامة شوقي', email: 'reem.osama@gmail.com', deletedAt: '2028-09-01', reason: 'المستخدم انتقل لمنطقة أخرى ويريد إعادة التسجيل' },
 ]
 
-/* ---------- الإشعارات العامة / صندوق الوارد (صفحة /inbox) ----------
-   type: alert | report | ai | success   (بيحدد الأيقونة واللون)
-   link: الصفحة اللي بيفتحها "فتح الصفحة" (null = مفيش زرار)
-   time: نص جاهز للعرض (الـ API الحقيقي هيرجّع تاريخ وهنحوله) */
-export const inboxNotifications = [
-  { id: 1, type: 'alert', unread: true, title: 'تنبيه AI عاجل: مؤشر خطر 87', body: 'الحساب "أحمد محمد علي السيد" تجاوز حد الخطر بعد رصد 3 حسابات من نفس الجهاز.', time: 'منذ 6 دقائق', link: '/users/1' },
-  { id: 2, type: 'report', unread: true, title: 'بلاغ جديد بانتظار المراجعة', body: 'قدّم خالد عبد الله بلاغاً ضد "محمد عبد الرحمن كمال" بسبب إساءة استخدام المنصة.', time: 'منذ 32 دقيقة', link: '/reports' },
-  { id: 3, type: 'alert', unread: true, title: 'نشاط مشبوه في أوقات متأخرة', body: 'رصد النظام محاولات تسجيل دخول متكررة على حساب محظور سابقاً.', time: 'منذ ساعتين', link: '/users/6' },
-  { id: 4, type: 'ai', unread: false, title: 'تحديث نموذج الذكاء الاصطناعي', body: 'تم تحديث نموذج كشف الاحتيال إلى الإصدار 2.4 وزادت دقة الكشف بنسبة 6%.', time: 'أمس، 09:15', link: null },
-  { id: 5, type: 'success', unread: false, title: 'تم إرسال الإشعار العام', body: 'وصل إشعار "حملة التبرع الشتوية" إلى 12,431 مستخدماً بنجاح.', time: 'أمس، 08:40', link: '/notifications' },
-  { id: 6, type: 'report', unread: false, title: 'بلاغ تم قبوله تلقائياً', body: 'اكتمل التحقق من البلاغ رقم #3 وتم اتخاذ الإجراء ضد الحساب المُبلَّغ عنه.', time: 'قبل يومين', link: '/reports' },
-  { id: 7, type: 'success', unread: false, title: 'تم إرسال الإشعار العام', body: 'وصل إشعار "حملة التبرع الشتوية" إلى 12,431 مستخدماً بنجاح.', time: 'قبل أسبوعين', link: '/notifications' },
-]
-
 // المشرفين  —  GET /api/admin/admins
 // is_self = المشرف الحالي (مفيش ليه تعطيل أو حذف)  |  status: active | disabled
 export const admins = [
