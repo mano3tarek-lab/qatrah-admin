@@ -130,6 +130,117 @@ function UserRow({ user, onView }) {
   )
 }
 
+// شريط بعنوان ورقم (الشريط بيتملي من الشمال زي التصميم)
+function Meter({ label, value, barColor, textColor }) {
+  return (
+    <div>
+      <div className="flex items-center justify-between" style={{ marginBottom: 6 }}>
+        <span className="text-xs" style={{ color: '#99A1AF' }}>
+          {label}
+        </span>
+        <span className="text-sm font-bold" style={{ color: textColor }}>
+          {value}
+        </span>
+      </div>
+      <div
+        dir="ltr"
+        className="overflow-hidden"
+        style={{ height: 6, borderRadius: 999, background: '#F3F4F6' }}
+      >
+        <div
+          style={{
+            width: `${Math.min(100, Math.max(0, value))}%`,
+            minWidth: 4,
+            height: '100%',
+            borderRadius: 999,
+            background: barColor,
+          }}
+        />
+      </div>
+    </div>
+  )
+}
+
+// كارت المستخدم: الكارت كله بيفتح صفحة التفاصيل
+function UserCard({ user, onView }) {
+  const risk = riskTone(user.risk)
+  const open = () => onView(user.id)
+  return (
+    <div
+      role="link"
+      tabIndex={0}
+      aria-label={`عرض تفاصيل ${user.name}`}
+      className={`qt-user-card ${FLAGGED.has(user.status) ? 'is-flagged' : ''}`}
+      onClick={open}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          open()
+        }
+      }}
+    >
+      <div className="flex items-start justify-between" style={{ gap: 12 }}>
+        <div className="flex min-w-0 items-center" style={{ gap: 12 }}>
+          <div
+            className="flex shrink-0 items-center justify-center font-bold text-white"
+            style={{
+              width: 48,
+              height: 48,
+              borderRadius: 999,
+              background: user.avatarColor,
+              fontSize: 18,
+            }}
+          >
+            {user.name.trim()[0]}
+          </div>
+          <div className="min-w-0">
+            <div className="truncate text-[15px] font-semibold" style={{ color: '#101828' }}>
+              {user.name}
+            </div>
+            <div className="truncate text-xs" style={{ color: '#99A1AF', marginTop: 2 }}>
+              {user.city} • انضم <span dir="ltr">{user.joinedAt}</span>
+            </div>
+          </div>
+        </div>
+        <BloodBadge type={user.bloodType} />
+      </div>
+
+      <div
+        dir="ltr"
+        className="qt-mono"
+        style={{
+          padding: '6px 12px',
+          borderRadius: 8,
+          background: '#F9FAFB',
+          border: '1px solid #F3F4F6',
+          color: '#6A7282',
+          fontSize: 13,
+          letterSpacing: '0.04em',
+          textAlign: 'center',
+        }}
+      >
+        {user.nationalId}
+      </div>
+
+      <div className="grid grid-cols-2" style={{ gap: 16 }}>
+        <Meter label="مؤشر الخطر" value={user.risk} barColor={risk.bar} textColor={risk.text} />
+        <Meter label="نقاط الثقة" value={user.trust} barColor="#05DF72" textColor="#00A63E" />
+      </div>
+
+      <div
+        className="flex items-center justify-between"
+        style={{ borderTop: '1px solid #F3F4F6', paddingTop: 14 }}
+      >
+        <StatusBadge status={user.status} />
+        <span className="qt-card-cta inline-flex items-center text-[13px]" style={{ gap: 6 }}>
+          <span>عرض التفاصيل</span>
+          <Icon name="eye" size={15} />
+        </span>
+      </div>
+    </div>
+  )
+}
+
 /* ---------- الصفحة ---------- */
 const COLUMNS = [
   { label: 'الاسم', width: '24%' },
@@ -225,10 +336,6 @@ export default function Users() {
         .qt-user-row.is-flagged { background: #FFFDFA; }
         .qt-user-row:hover { background: #FFF9F1; }
 
-        .qt-mono {
-          font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Courier New', monospace;
-        }
-
         .qt-view-btn {
           height: 32px;
           padding: 0 16px;
@@ -240,7 +347,6 @@ export default function Users() {
           cursor: pointer;
           transition: background-color .2s ease, border-color .2s ease, transform .1s ease;
         }
-        /* هافر زرار عرض: خلفية حمراء ونص وأيقونة بيضا */
         .qt-view-btn:hover,
         .qt-view-btn:focus-visible {
           background: ${RED};
@@ -249,6 +355,44 @@ export default function Users() {
         }
         .qt-view-btn:active { transform: scale(0.96); }
         .qt-view-btn:focus-visible { outline: 2px solid ${RED}; outline-offset: 2px; }
+
+        /* الجدول على الشاشات الكبيرة، والكروت على الموبايل والتابلت */
+        .qt-cards { display: grid; }
+        .qt-desk { display: none; }
+        @media (min-width: 1024px) {
+          .qt-cards { display: none; }
+          .qt-desk { display: block; }
+        }
+
+        .qt-cards {
+          grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+          gap: 16px;
+        }
+        .qt-user-card {
+          display: flex;
+          flex-direction: column;
+          gap: 16px;
+          padding: 18px;
+          background: #FFFFFF;
+          border: 1px solid #F3F4F6;
+          border-radius: 16px;
+          box-shadow: 0 1px 2px rgba(16, 24, 40, .05);
+          cursor: pointer;
+          transition: transform .15s ease, box-shadow .2s ease, border-color .2s ease;
+        }
+        .qt-user-card.is-flagged { background: #FFFDFA; border-color: #FDE8D3; }
+        .qt-user-card:hover {
+          transform: translateY(-2px);
+          border-color: #FECACA;
+          box-shadow: 0 8px 20px rgba(16, 24, 40, .08);
+        }
+        .qt-user-card:focus-visible { outline: 2px solid ${RED}; outline-offset: 2px; }
+        .qt-card-cta { color: #99A1AF; transition: color .2s ease; }
+        .qt-user-card:hover .qt-card-cta { color: ${RED}; }
+
+        .qt-mono {
+          font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Courier New', monospace;
+        }
       `}</style>
 
       <div className="flex flex-col gap-4">
@@ -258,50 +402,51 @@ export default function Users() {
           label="عرض المشكوك فيهم فقط (Flagged by AI)"
         />
 
-        <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
-          {error ? (
-            <div className="py-16 text-center text-sm" style={{ color: RED }}>
-              {error}
+        {error ? (
+          <div className="py-16 text-center text-sm" style={{ color: RED }}>
+            {error}
+          </div>
+        ) : !users ? (
+          <div className="py-16 text-center text-sm text-slate-400">جاري التحميل...</div>
+        ) : rows.length === 0 ? (
+          <div className="py-16 text-center text-sm text-slate-400">لا توجد نتائج مطابقة</div>
+        ) : (
+          <>
+            {/* موبايل وتابلت: كروت */}
+            <div className="qt-cards">
+              {rows.map((u) => (
+                <UserCard key={u.id} user={u} onView={(id) => navigate(`/users/${id}`)} />
+              ))}
             </div>
-          ) : !users ? (
-            <div className="py-16 text-center text-sm text-slate-400">جاري التحميل...</div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="qt-table">
-                <colgroup>
-                  {COLUMNS.map((c, i) => (
-                    <col key={i} style={{ width: c.width }} />
-                  ))}
-                </colgroup>
-                <thead>
-                  <tr>
+
+            {/* ديسكتوب: الجدول زي ما كان */}
+            <section className="qt-desk overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
+              <div className="overflow-x-auto">
+                <table className="qt-table">
+                  <colgroup>
                     {COLUMNS.map((c, i) => (
-                      <th key={i} scope="col">
-                        {c.label}
-                      </th>
+                      <col key={i} style={{ width: c.width }} />
                     ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.length === 0 ? (
+                  </colgroup>
+                  <thead>
                     <tr>
-                      <td
-                        colSpan={COLUMNS.length}
-                        className="py-12 text-center text-sm text-slate-400"
-                      >
-                        لا توجد نتائج مطابقة
-                      </td>
+                      {COLUMNS.map((c, i) => (
+                        <th key={i} scope="col">
+                          {c.label}
+                        </th>
+                      ))}
                     </tr>
-                  ) : (
-                    rows.map((u) => (
+                  </thead>
+                  <tbody>
+                    {rows.map((u) => (
                       <UserRow key={u.id} user={u} onView={(id) => navigate(`/users/${id}`)} />
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </>
+        )}
       </div>
     </Layout>
   )
