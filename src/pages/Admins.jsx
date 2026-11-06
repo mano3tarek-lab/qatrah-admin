@@ -1,7 +1,7 @@
 /* cspell:disable */
 import { useEffect, useMemo, useState } from 'react'
 import Layout, { Icon, RED, DARK, initialOf } from '../components/Layout'
-import ConfirmDialog from '../components/ConfirmDialog'
+import ConfirmDialog from '../components/Confirmdialog'
 import Toast from '../components/Toast'
 import {
   getAdmins,
