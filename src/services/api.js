@@ -47,7 +47,10 @@ const statCards = [
 ]
 
 async function request(path, { method = 'GET', body, authenticated = true } = {}) {
-  const headers = { Accept: 'application/json' }
+  const headers = {
+    Accept: 'application/json',
+    'ngrok-skip-browser-warning': 'true',
+  }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (authenticated) {
     const token = localStorage.getItem('token') || sessionStorage.getItem('token')
