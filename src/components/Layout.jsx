@@ -290,8 +290,14 @@ function UserMenu({ admin }) {
 
   const doLogout = async () => {
     setBusy(true)
-    await logout()
-    navigate('/', { replace: true, state: { loggedOut: true } })
+    try {
+      await logout()
+      navigate('/', { replace: true, state: { loggedOut: true } })
+    } catch (err) {
+      navigate('/', { replace: true, state: { logoutError: err.message } })
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -402,6 +408,7 @@ export default function Layout({
   children,
 }) {
   const [shell, setShell] = useState(null)
+  const [shellError, setShellError] = useState('')
   const [drawer, setDrawer] = useState(false)
   const closeDrawer = useCallback(() => setDrawer(false), [])
 
@@ -409,7 +416,7 @@ export default function Layout({
     let alive = true
     getShell()
       .then((d) => alive && setShell(d))
-      .catch(() => {})
+      .catch((error) => alive && setShellError(error.message))
     // لما الملف الشخصي يتحفظ، الاسم والأفاتار في السايد بار والشريط العلوي بيتحدثوا
     const onProfile = (e) =>
       setShell((cur) => (cur ? { ...cur, admin: { ...cur.admin, ...e.detail } } : cur))
@@ -616,7 +623,14 @@ export default function Layout({
           onQuery={onQuery}
           onMenu={() => setDrawer(true)}
         />
-        <main className="qt-main">{children}</main>
+        <main className="qt-main">
+          {shellError && (
+            <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              تعذر تحميل بيانات المشرف: {shellError}
+            </div>
+          )}
+          {children}
+        </main>
       </div>
     </div>
   )

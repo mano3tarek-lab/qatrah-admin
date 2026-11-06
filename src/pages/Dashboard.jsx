@@ -61,13 +61,15 @@ function StatCard({ stat }) {
         </div>
       </div>
 
-      <div
-        dir="ltr"
-        className="absolute bottom-2 left-4 text-xs font-bold"
-        style={{ color: t.trend }}
-      >
-        ↑ {stat.trend}%
-      </div>
+      {Number.isFinite(stat.trend) && (
+        <div
+          dir="ltr"
+          className="absolute bottom-2 left-4 text-xs font-bold"
+          style={{ color: t.trend }}
+        >
+          ↑ {stat.trend}%
+        </div>
+      )}
     </div>
   )
 }

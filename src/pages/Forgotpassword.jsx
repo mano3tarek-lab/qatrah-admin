@@ -6,10 +6,7 @@ import { Icon } from '../components/Layout'
 import Toast from '../components/Toast'
 import {
   requestPasswordReset,
-  verifyResetCode,
   resetPassword,
-  IS_MOCK,
-  MOCK_OTP,
 } from '../services/api'
 
 const RED = '#E7000B'
@@ -183,7 +180,6 @@ function Drop({ value, index, error, inputRef, onChange, onKeyDown, onPaste, onF
 function OtpStep({ email, onVerified, onChangeEmail, notify }) {
   const [digits, setDigits] = useState(Array(OTP_LENGTH).fill(''))
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
   const [seconds, setSeconds] = useState(RESEND_SECONDS)
   const [shake, setShake] = useState(0)
   const refs = useRef([])
@@ -238,23 +234,13 @@ function OtpStep({ email, onVerified, onChangeEmail, notify }) {
 
   const submit = async (e) => {
     e.preventDefault()
-    if (busy) return
     const code = digits.join('')
     if (code.length < OTP_LENGTH) {
       fail('أدخل الرمز المكوّن من 6 أرقام')
       focusAt(Math.max(0, digits.findIndex((d) => !d)))
       return
     }
-    setBusy(true)
-    try {
-      const res = await verifyResetCode({ email, code })
-      onVerified({ code, token: res?.reset_token ?? null })
-    } catch (err) {
-      fail(err.message || 'رمز التحقق غير صحيح')
-      setDigits(Array(OTP_LENGTH).fill(''))
-      setBusy(false)
-      setTimeout(() => focusAt(0), 0)
-    }
+    onVerified({ code })
   }
 
   const resend = async () => {
@@ -309,8 +295,8 @@ function OtpStep({ email, onVerified, onChangeEmail, notify }) {
         </div>
       )}
 
-      <button type="submit" disabled={busy} className="qt-fp-btn">
-        {busy ? 'جاري التحقق...' : 'تأكيد الرمز'}
+      <button type="submit" className="qt-fp-btn">
+        متابعة
       </button>
 
       <div className="text-center" style={{ marginTop: 18, fontSize: 13, color: '#99A1AF' }}>
@@ -332,11 +318,6 @@ function OtpStep({ email, onVerified, onChangeEmail, notify }) {
         تغيير البريد الإلكتروني
       </button>
 
-      {IS_MOCK && (
-        <div className="text-center" style={{ marginTop: 12, fontSize: 11, color: '#D1D5DC' }}>
-          للتجربة: الرمز {MOCK_OTP}
-        </div>
-      )}
     </form>
   )
 }
@@ -389,8 +370,7 @@ function PasswordStep({ email, proof, onDone }) {
     try {
       await resetPassword({
         email,
-        code: proof.code,
-        reset_token: proof.token,
+        otp: proof.code,
         password: pass,
         password_confirmation: confirm,
       })
@@ -477,7 +457,7 @@ export default function ForgotPassword() {
   const navigate = useNavigate()
   const [step, setStep] = useState('email') // email | otp | password
   const [email, setEmail] = useState('')
-  const [proof, setProof] = useState(null) // { code, token }
+  const [proof, setProof] = useState(null) // { code }
   const [toast, setToast] = useState(null)
 
   useEffect(() => {

@@ -5,7 +5,7 @@ import Layout, { Icon, RED, DARK } from '../components/Layout'
 import { BloodBadge, StatusBadge, riskTone } from '../components/Badges'
 import ConfirmDialog from '../components/ConfirmDialog'
 import Toast from '../components/Toast'
-import { banUser, dismissFlag, getUserDetails } from '../services/api'
+import { banUser, dismissFlag, getUserDetails, unbanUser } from '../services/api'
 
 const GREEN = '#00A63E'
 
@@ -65,23 +65,34 @@ function Empty({ children }) {
 
 // إعدادات نافذة التأكيد حسب نوع العملية
 function dialogProps(kind, user) {
-  return kind === 'ban'
-    ? {
-        icon: 'ban',
-        color: RED,
-        soft: '#FFE2E2',
-        title: 'حظر المستخدم',
-        text: `هل أنت متأكد من حظر "${user.name}"؟ لن يتمكن من الوصول للمنصة بعد الآن.`,
-        confirmLabel: 'تأكيد الحظر',
-      }
-    : {
-        icon: 'shield',
-        color: GREEN,
-        soft: '#DCFCE7',
-        title: 'تبرئة المستخدم',
-        text: `هل تؤكد تبرئة "${user.name}" وإزالة راية الذكاء الاصطناعي عنه؟`,
-        confirmLabel: 'تبرئة وإزالة الراية',
-      }
+  if (kind === 'ban') {
+    return {
+      icon: 'ban',
+      color: RED,
+      soft: '#FFE2E2',
+      title: 'حظر المستخدم',
+      text: `هل أنت متأكد من حظر "${user.name}"؟ لن يتمكن من الوصول للمنصة بعد الآن.`,
+      confirmLabel: 'تأكيد الحظر',
+    }
+  }
+  if (kind === 'unban') {
+    return {
+      icon: 'check',
+      color: GREEN,
+      soft: '#DCFCE7',
+      title: 'فك حظر المستخدم',
+      text: `هل تؤكد فك حظر "${user.name}" وإعادة تفعيل حسابه؟`,
+      confirmLabel: 'فك الحظر',
+    }
+  }
+  return {
+    icon: 'shield',
+    color: GREEN,
+    soft: '#DCFCE7',
+    title: 'تبرئة المستخدم',
+    text: `هل تؤكد تبرئة "${user.name}" وإزالة راية الذكاء الاصطناعي عنه؟`,
+    confirmLabel: 'تبرئة وإزالة الراية',
+  }
 }
 
 /* ---------- عرض الصورة بحجم كبير ---------- */
@@ -107,7 +118,7 @@ function Lightbox({ image, onClose }) {
 }
 
 /* ---------- كارت بيانات المستخدم ---------- */
-function ProfileCard({ user, busy, onBan, onDismiss }) {
+function ProfileCard({ user, busy, onBan, onUnban, onDismiss }) {
   const meta = [
     <span key="email" dir="ltr">
       {user.email}
@@ -173,7 +184,16 @@ function ProfileCard({ user, busy, onBan, onDismiss }) {
             </button>
           )}
           {user.status === 'banned' ? (
-            <span className="qt-banned-pill">محظور بالفعل</span>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onUnban}
+              className="qt-act inline-flex items-center gap-2"
+              style={{ background: GREEN }}
+            >
+              <Icon name="check" size={16} strokeWidth={2.2} />
+              <span>فك الحظر</span>
+            </button>
           ) : (
             <button
               type="button"
@@ -599,7 +619,7 @@ export default function UserDetails() {
   const [tab, setTab] = useState('community')
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState(null)
-  const [confirm, setConfirm] = useState(null) // 'ban' | 'dismiss' | null
+  const [confirm, setConfirm] = useState(null) // 'ban' | 'unban' | 'dismiss' | null
   const [viewer, setViewer] = useState(null) // صورة KYC المفتوحة
   const [query, setQuery] = useState('')
 
@@ -623,15 +643,16 @@ export default function UserDetails() {
 
   // بينفذ الأكشن اللي اتأكد منه، ويحدّث الحالة، ويظهر رسالة
   const ACTIONS = {
-    ban: [banUser, 'تم حظر المستخدم'],
-    dismiss: [dismissFlag, 'تمت التبرئة وإزالة الراية'],
+    ban: [banUser, 'تم حظر المستخدم', 'banned'],
+    unban: [unbanUser, 'تم فك حظر المستخدم', 'active'],
+    dismiss: [dismissFlag, 'تمت التبرئة وإزالة الراية', 'active'],
   }
   const runConfirmed = async () => {
-    const [action, message] = ACTIONS[confirm]
+    const [action, message, status] = ACTIONS[confirm]
     setBusy(true)
     try {
       const res = await action(user.id)
-      setUser((u) => ({ ...u, status: res.status }))
+      setUser((u) => ({ ...u, status: res?.status ?? status }))
       setToast({ text: message })
     } catch (e) {
       setToast({ text: e.message, error: true })
@@ -794,6 +815,7 @@ export default function UserDetails() {
             user={user}
             busy={busy}
             onBan={() => setConfirm('ban')}
+            onUnban={() => setConfirm('unban')}
             onDismiss={() => setConfirm('dismiss')}
           />
 

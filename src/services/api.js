@@ -1,372 +1,539 @@
-import {
-  adminUser,
-  menuItems,
-  stats,
-  alerts,
-  distribution,
-  users,
-  userExtras,
-  reports,
-  deletedAccounts,
-  adminProfile,
-  admins,
-} from '../data/mockData'
+const configuredBaseUrl = import.meta.env.VITE_API_URL || 'https://patchier-reece-ungnarled.ngrok-free.dev'
+const baseUrl = configuredBaseUrl.replace(/\/+$/, '')
+const apiBaseUrl = baseUrl.endsWith('/api') ? baseUrl : `${baseUrl}/api`
 
-// خليها true لحد ما الـ API يجهز، وبعدين خليها false
-const USE_MOCK = true
+const menuItems = [
+  { key: 'home', label: 'الرئيسية', icon: 'home', badge: null, path: '/dashboard' },
+  { key: 'users', label: 'المستخدمين', icon: 'user', badge: null, path: '/users' },
+  { key: 'reports', label: 'البلاغات', icon: 'alert', badge: null, path: '/reports' },
+  { key: 'deleted', label: 'الحسابات المحذوفة', icon: 'ban', badge: null, path: '/deleted' },
+  { key: 'notifications', label: 'الإشعارات', icon: 'bell', badge: null, path: '/notifications' },
+  { key: 'admins', label: 'إدارة المشرفين', icon: 'shield', badge: null, path: '/admins' },
+]
 
-// بيتستخدم في صفحة نسيت كلمة المرور لإظهار كود التجربة (بيختفي أول ما USE_MOCK = false)
-export const IS_MOCK = USE_MOCK
-export const MOCK_OTP = '123456'
+const statCards = [
+  {
+    key: 'totalUsers',
+    title: 'إجمالي المستخدمون',
+    hint: 'اجمالي الحسابات المسجلة',
+    tone: 'green',
+    icon: 'users',
+    fields: ['total_users', 'totalUsers', 'users_count', 'users_total', 'total_accounts'],
+  },
+  {
+    key: 'activeEmergencies',
+    title: 'الاستغاثات النشطة',
+    hint: 'للمستخدمين النشطين حالياً',
+    tone: 'red',
+    icon: 'drop',
+    fields: ['active_emergencies', 'active_blood_requests', 'active_requests', 'activeBloodRequests', 'activeEmergencies'],
+  },
+  {
+    key: 'newReports',
+    title: 'البلاغات الجديدة',
+    hint: 'بلاغات تحتاج إلى مراجعة',
+    tone: 'amber',
+    icon: 'alert',
+    fields: ['new_reports', 'pending_reports', 'pending_reports_count', 'newReports'],
+  },
+  {
+    key: 'bannedAccounts',
+    title: 'الحسابات المحظورة',
+    hint: 'إجمالي الحسابات المحظورة',
+    tone: 'maroon',
+    icon: 'ban',
+    fields: ['banned_accounts', 'banned_users', 'banned_count', 'bannedAccounts'],
+  },
+]
 
-const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+async function request(path, { method = 'GET', body, authenticated = true } = {}) {
+  const headers = { Accept: 'application/json' }
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (authenticated) {
+    const token = localStorage.getItem('token') || sessionStorage.getItem('token')
+    if (token) headers.Authorization = `Bearer ${token}`
+  }
 
-// عدّل الرابط حسب الباك إند بتاعك (وحط VITE_API_URL في ملف .env)
-// الـ token بيتقري من localStorage (key: token) — غيّره لو بتخزنه في مكان تاني
-function authHeaders() {
-  const token = localStorage.getItem('token')
-  return token ? { Authorization: `Bearer ${token}` } : {}
-}
-
-async function get(path) {
-  const res = await fetch(`${import.meta.env.VITE_API_URL}${path}`, {
-    headers: { Accept: 'application/json', ...authHeaders() },
+  const response = await fetch(`${apiBaseUrl}${path}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
   })
-  if (!res.ok) throw new Error('تعذر تحميل البيانات')
-  return res.json()
+
+  const text = await response.text()
+  let payload
+  if (text) {
+    try {
+      payload = JSON.parse(text)
+    } catch {
+      if (response.ok) throw new Error('استجابة غير صالحة من الخادم')
+      payload = { message: text }
+    }
+  }
+
+  if (!response.ok) {
+    const validationErrors = payload?.errors
+      ? Object.values(payload.errors).flat().join(' ')
+      : ''
+    throw new Error(validationErrors || payload?.message || 'تعذر تنفيذ الطلب')
+  }
+
+  return payload
 }
 
-async function post(path, body) {
-  const res = await fetch(`${import.meta.env.VITE_API_URL}${path}`, {
-    method: 'POST',
-    headers: {
-      Accept: 'application/json',
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
-      ...authHeaders(),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  })
-  if (!res.ok) throw new Error('تعذر تنفيذ العملية')
-  return res.json()
+const get = (path) => request(path)
+const post = (path, body) => request(path, { method: 'POST', body })
+const put = (path, body) => request(path, { method: 'PUT', body })
+const del = (path) => request(path, { method: 'DELETE' })
+
+function unwrap(payload) {
+  let value = payload
+  while (value && !Array.isArray(value) && Object.hasOwn(value, 'data')) {
+    value = value.data
+  }
+  return value
 }
 
-async function put(path, body) {
-  const res = await fetch(`${import.meta.env.VITE_API_URL}${path}`, {
-    method: 'PUT',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify(body),
-  })
-  if (!res.ok) throw new Error('تعذر حفظ التغييرات')
-  return res.json()
+function records(payload, label) {
+  const value = unwrap(payload)
+  if (Array.isArray(value)) return value
+  for (const key of ['items', 'users', 'reports', 'admins', 'alerts']) {
+    const list = value?.[key]
+    if (Array.isArray(list)) return list
+    if (Array.isArray(list?.data)) return list.data
+  }
+  throw new Error(`صيغة قائمة ${label} غير متوقعة من الخادم`)
 }
 
-async function del(path) {
-  const res = await fetch(`${import.meta.env.VITE_API_URL}${path}`, {
-    method: 'DELETE',
-    headers: { Accept: 'application/json', ...authHeaders() },
-  })
-  if (!res.ok) throw new Error('تعذر تنفيذ العملية')
-  return res.status === 204 ? {} : res.json()
+function firstValue(source, keys) {
+  for (const key of keys) {
+    if (source?.[key] !== undefined && source[key] !== null) return source[key]
+  }
+  return undefined
 }
 
-// بيانات الإطار المشترك: المشرف الحالي + عناصر القائمة الجانبية
-// بيانات المشرف اللي داخل الموقع (بتتحفظ في المتصفح بعد تسجيل الدخول)
-function storedAdmin() {
-  try {
-    return JSON.parse(localStorage.getItem('admin')) || null
-  } catch {
-    return null
+function numericValue(source, keys, label) {
+  const value = firstValue(source, keys)
+  const number = Number(value)
+  if (value === undefined || !Number.isFinite(number)) {
+    throw new Error(`استجابة الخادم لا تحتوي على ${label}`)
+  }
+  return number
+}
+
+function statusKey(value) {
+  if (['under_review', 'pending_review', 'flagged', 'needs_review'].includes(value)) return 'review'
+  if (['auto_banned', 'blocked'].includes(value)) return 'banned'
+  return value
+}
+
+function normalizeUser(user) {
+  const profile = user.profile ?? {}
+  const name = firstValue(user, ['name', 'full_name']) ?? firstValue(profile, ['name', 'full_name'])
+  if (!name) throw new Error('بيانات مستخدم غير مكتملة: الاسم غير موجود')
+  const id = firstValue(user, ['id', 'user_id'])
+  if (id === undefined) throw new Error('بيانات مستخدم غير مكتملة: المعرف غير موجود')
+
+  const rawStatus = firstValue(user, ['status', 'account_status'])
+  const status = statusKey(rawStatus ?? (user.is_flagged ? 'review' : 'active'))
+  const colors = { review: '#FF6900', verified: '#00A63E', active: '#2B7FFF', banned: '#82181A' }
+
+  return {
+    ...user,
+    id,
+    name,
+    city: firstValue(user, ['city', 'governorate', 'city_name']) ?? firstValue(profile, ['city', 'governorate', 'city_name']) ?? '—',
+    joinedAt: firstValue(user, ['joinedAt', 'joined_at', 'created_at']) ?? '—',
+    nationalId: firstValue(user, ['nationalId', 'national_id']) ?? firstValue(profile, ['nationalId', 'national_id']) ?? '—',
+    bloodType: firstValue(user, ['bloodType', 'blood_type', 'blood_group']) ?? firstValue(profile, ['bloodType', 'blood_type', 'blood_group']) ?? '—',
+    risk: numericValue(user, ['risk', 'risk_score'], 'مؤشر خطر المستخدم'),
+    trust: numericValue(user, ['trust', 'trust_score', 'trust_points'], 'نقاط ثقة المستخدم'),
+    status,
+    avatarColor: user.avatarColor ?? colors[status] ?? '#2B7FFF',
   }
 }
 
-function saveAdmin(a) {
-  localStorage.setItem('admin', JSON.stringify({ name: a.name, email: a.email }))
+function normalizeReview(review, index) {
+  return {
+    id: firstValue(review, ['id', 'rating_id']) ?? index,
+    author: firstValue(review, ['author', 'reviewer_name', 'user_name']) ?? '—',
+    date: firstValue(review, ['date', 'created_at']) ?? '—',
+    rating: numericValue(review, ['rating', 'score'], 'تقييم المراجعة'),
+    comment: firstValue(review, ['comment', 'review', 'content']) ?? '',
+  }
 }
 
-// الاسم والإيميل بتوع المشرف الحالي في السايد بار والشريط العلوي
-// مع الـ API: بتتجاب من GET /api/admin/profile
+function normalizeNoShow(item, index) {
+  return {
+    id: firstValue(item, ['id', 'request_id']) ?? index,
+    date: firstValue(item, ['date', 'created_at']) ?? '—',
+    hospital: firstValue(item, ['hospital', 'hospital_name']) ?? '—',
+    bloodType: firstValue(item, ['bloodType', 'blood_type', 'blood_group']) ?? '—',
+    patient: firstValue(item, ['patient', 'patient_name']) ?? '—',
+  }
+}
+
+function normalizeUserDetails(payload) {
+  const user = payload?.user ?? payload
+  const profile = user.profile ?? {}
+  const normalized = normalizeUser({
+    ...user,
+    risk: firstValue(user, ['risk', 'risk_score']) ?? firstValue(user?.ai_monitoring, ['risk_score']),
+    trust: firstValue(user, ['trust', 'trust_score', 'trust_points']),
+  })
+  const stats = user.stats ?? {}
+  const ai = user.ai ?? user.ai_monitoring ?? {}
+  const documents = user.kyc ?? user.id_documents ?? user.documents ?? {}
+  const warnings = firstValue(ai, ['warnings', 'ai_reasons', 'reasons'])
+    ?? firstValue(user, ['ai_reasons'])
+    ?? []
+  const reviews = firstValue(user, ['reviews', 'ratings']) ?? []
+  const noShows = firstValue(user, ['noShows', 'no_shows', 'no_show_records']) ?? []
+
+  return {
+    ...normalized,
+    email: firstValue(user, ['email']) ?? firstValue(profile, ['email']) ?? '—',
+    phone: firstValue(user, ['phone']) ?? firstValue(profile, ['phone']) ?? '—',
+    stats: {
+      donations: firstValue(stats, ['donations', 'donation_count', 'donations_count']) ?? 0,
+      noShows: firstValue(stats, ['noShows', 'no_shows', 'no_show_count']) ?? noShows.length,
+    },
+    ai: {
+      warnings: Array.isArray(warnings) ? warnings : [warnings],
+      recommendation: firstValue(ai, ['recommendation', 'ai_recommendation'])
+        ?? firstValue(user, ['ai_recommendation'])
+        ?? null,
+    },
+    kyc: {
+      front: firstValue(documents, ['front', 'front_id', 'front_id_url', 'front_image'])
+        ?? firstValue(user, ['front_id_url', 'national_id_front_url'])
+        ?? null,
+      back: firstValue(documents, ['back', 'back_id', 'back_id_url', 'back_image'])
+        ?? firstValue(user, ['back_id_url', 'national_id_back_url'])
+        ?? null,
+    },
+    reviews: Array.isArray(reviews) ? reviews.map(normalizeReview) : [],
+    noShows: Array.isArray(noShows) ? noShows.map(normalizeNoShow) : [],
+  }
+}
+
+function normalizeAlert(alert) {
+  const user = alert.user ?? {}
+  const name = firstValue(alert, ['name', 'user_name', 'full_name']) ?? firstValue(user, ['name', 'full_name'])
+  const userId = firstValue(alert, ['userId', 'user_id']) ?? firstValue(user, ['id', 'user_id'])
+  if (!name || userId === undefined) {
+    throw new Error('بيانات تنبيه غير مكتملة من الخادم')
+  }
+
+  return {
+    ...alert,
+    id: firstValue(alert, ['id', 'user_id']),
+    userId,
+    name,
+    initial: alert.initial ?? name.trim()[0] ?? '',
+    description: firstValue(alert, ['description', 'reason', 'flag_reason']) ?? '—',
+    risk: numericValue(alert, ['risk', 'risk_score'], 'مؤشر خطر التنبيه'),
+  }
+}
+
+function normalizeDistribution(summary, stats) {
+  const raw = firstValue(summary, [
+    'distribution',
+    'user_status_breakdown',
+    'user_status_counts',
+    'account_status_counts',
+    'account_status_breakdown',
+    'status_breakdown',
+    'users_by_status',
+  ]) ?? firstValue(stats, [
+    'distribution',
+    'user_status_breakdown',
+    'user_status_counts',
+    'account_status_counts',
+    'account_status_breakdown',
+    'status_breakdown',
+    'users_by_status',
+  ]) ?? summary
+  const entries = Array.isArray(raw)
+    ? raw.reduce((result, item) => {
+        const key = statusKey(firstValue(item, ['key', 'status', 'account_status']))
+        if (key) result[key] = firstValue(item, ['count', 'total', 'value'])
+        return result
+      }, {})
+    : raw
+
+  if (!entries || typeof entries !== 'object') {
+    throw new Error('استجابة إحصائيات لوحة التحكم لا تحتوي على توزيع حالات الحسابات')
+  }
+
+  const categories = [
+    { key: 'verified', label: 'موثّقة وسليمة', fields: ['verified', 'verified_users', 'verified_count'], color: '#00A63E' },
+    { key: 'active', label: 'نشطة', fields: ['active_users', 'active_accounts', 'active_count', 'active'], color: '#3B82F6' },
+    { key: 'review', label: 'تحت المراجعة', fields: ['review', 'under_review', 'under_review_users', 'under_review_count', 'pending_review', 'flagged'], color: '#F97316' },
+    { key: 'banned', label: 'محظورة', fields: ['banned', 'banned_users', 'banned_count'], color: '#7F1D1D' },
+  ]
+  const total = numericValue(stats, statCards[0].fields, 'إجمالي المستخدمين')
+
+  return categories.map((category) => {
+    const count = numericValue(entries, category.fields, `عدد الحسابات ${category.label}`)
+    return {
+      key: category.key,
+      label: category.label,
+      count,
+      percent: total > 0 ? (count / total) * 100 : 0,
+      color: category.color,
+    }
+  })
+}
+
 export async function getShell() {
-  if (USE_MOCK) return { admin: { ...adminUser, ...storedAdmin() }, menu: menuItems }
-  const me = await get('/admin/profile')
-  return { admin: { name: me.name, email: me.email }, menu: menuItems }
+  const admin = await getProfile()
+  return {
+    admin: { name: admin.name, email: admin.email, initial: admin.name?.trim()[0] },
+    menu: menuItems,
+  }
 }
 
 export async function getDashboardData() {
-  if (USE_MOCK) {
-    await delay(400) // محاكاة وقت تحميل الشبكة
-    return { stats, alerts, distribution }
-  }
-  return get('/admin/dashboard')
+  const [statsResponse, alertsResponse] = await Promise.all([
+    get('/admin/dashboard/stats'),
+    get('/admin/dashboard/urgent-alerts'),
+  ])
+  const summary = unwrap(statsResponse)
+  const rawStats = summary?.stats ?? summary
+  const stats = Array.isArray(rawStats)
+    ? rawStats.reduce((result, item) => {
+        const key = firstValue(item, ['key', 'name', 'metric'])
+        if (key) result[key] = firstValue(item, ['value', 'count', 'total'])
+        return result
+      }, {})
+    : rawStats
+  const alerts = records(alertsResponse, 'التنبيهات').map(normalizeAlert)
+
+  const cards = statCards.map((card) => ({
+    key: card.key,
+    title: card.title,
+    hint: card.hint,
+    tone: card.tone,
+    icon: card.icon,
+    value: numericValue(stats, card.fields, card.title),
+    trend: firstValue(stats, [`${card.key}_trend`, `${card.key}Trend`, 'trend']) ?? null,
+  }))
+
+  return { stats: cards, alerts, distribution: normalizeDistribution(summary, stats) }
 }
 
 export async function getUsers() {
-  if (USE_MOCK) {
-    await delay(400)
-    return users
-  }
-  return get('/admin/users')
+  return records(await get('/admin/users?page=1'), 'المستخدمين').map(normalizeUser)
 }
 
-// تفاصيل مستخدم واحد  —  GET /api/admin/users/{id}
 export async function getUserDetails(id) {
-  if (USE_MOCK) {
-    await delay(400)
-    const user = users.find((u) => String(u.id) === String(id))
-    if (!user) throw new Error('المستخدم غير موجود')
-    const extra = userExtras[user.id] ?? {}
-    return {
-      ...user,
-      email: extra.email ?? '—',
-      phone: extra.phone ?? '—',
-      reviews: extra.reviews ?? [],
-      noShows: extra.noShows ?? [],
-      // الشكل المتوقع من الـ API: kyc: { front: 'رابط الصورة', back: 'رابط الصورة' }
-      stats: extra.stats ?? { donations: 0, noShows: 0 },
-      ai: extra.ai ?? { warnings: [], recommendation: null },
-      kyc: extra.kyc ?? { front: null, back: null },
-    }
-  }
-  return get(`/admin/users/${id}`)
+  return normalizeUserDetails(unwrap(await get(`/admin/users/${encodeURIComponent(id)}`)))
 }
 
-// حظر المستخدم  —  POST /api/admin/users/{id}/ban
 export async function banUser(id) {
-  if (USE_MOCK) {
-    await delay(300)
-    return { status: 'banned' }
-  }
-  return post(`/admin/users/${id}/ban`)
+  await post(`/admin/users/${encodeURIComponent(id)}/ban`)
+  return { status: 'banned' }
 }
 
-// فك الحظر  —  POST /api/admin/users/{id}/unban
 export async function unbanUser(id) {
-  if (USE_MOCK) {
-    await delay(300)
-    return { status: 'active' }
-  }
-  return post(`/admin/users/${id}/unban`)
+  await post(`/admin/users/${encodeURIComponent(id)}/unban`)
+  return { status: 'active' }
 }
 
-// تبرئة وإزالة الراية  —  POST /api/admin/users/{id}/dismiss-flag
 export async function dismissFlag(id) {
-  if (USE_MOCK) {
-    await delay(300)
-    return { status: 'active' }
-  }
-  return post(`/admin/users/${id}/dismiss-flag`)
+  await post(`/admin/users/${encodeURIComponent(id)}/dismiss-flag`)
+  return { status: 'active' }
 }
 
-// قائمة البلاغات  —  GET /api/admin/reports   (اختياري: ?status=pending|approved|rejected)
+function normalizeReport(report) {
+  const reporter = report.reporter
+  const reportedUser = report.reported_user ?? report.reportedUser
+    ?? (typeof report.reported === 'object' ? report.reported : {})
+  const reportedName = typeof report.reported === 'object' ? undefined : report.reported
+  return {
+    ...report,
+    id: firstValue(report, ['id', 'report_id']),
+    reporter: (typeof reporter === 'object' ? firstValue(reporter, ['name', 'full_name']) : reporter)
+      ?? firstValue(report, ['reporter_name', 'reporter_full_name'])
+      ?? '—',
+    reported: firstValue(report, ['reported_user_name', 'reported_name']) ?? reportedName
+      ?? firstValue(reportedUser, ['name', 'full_name'])
+      ?? '—',
+    reportedUserId: firstValue(report, ['reportedUserId', 'reported_user_id'])
+      ?? firstValue(reportedUser, ['id', 'user_id']),
+    reason: firstValue(report, ['reason', 'report_reason', 'reason_label']) ?? '—',
+    details: firstValue(report, ['details', 'description', 'message']) ?? '—',
+    date: firstValue(report, ['date', 'created_at']) ?? '—',
+    status: firstValue(report, ['status']) ?? 'pending',
+  }
+}
+
 export async function getReports() {
-  if (USE_MOCK) {
-    await delay(400)
-    return reports
-  }
-  return get('/admin/reports')
+  return records(await get('/admin/reports?status=pending&page=1'), 'البلاغات').map(normalizeReport)
 }
 
-// قبول بلاغ  —  POST /api/admin/reports/{id}/approve
 export async function approveReport(id) {
-  if (USE_MOCK) {
-    await delay(300)
-    return { status: 'approved' }
-  }
-  return post(`/admin/reports/${id}/approve`)
+  await post(`/admin/reports/${encodeURIComponent(id)}/approve`)
+  return { status: 'approved' }
 }
 
-// رفض بلاغ  —  POST /api/admin/reports/{id}/reject
 export async function rejectReport(id) {
-  if (USE_MOCK) {
-    await delay(300)
-    return { status: 'rejected' }
-  }
-  return post(`/admin/reports/${id}/reject`)
+  await post(`/admin/reports/${encodeURIComponent(id)}/reject`)
+  return { status: 'rejected' }
 }
 
-// الحسابات المحذوفة  —  GET /api/admin/users/deleted-accounts
 export async function getDeletedAccounts() {
-  if (USE_MOCK) {
-    await delay(400)
-    return deletedAccounts
-  }
-  return get('/admin/users/deleted-accounts')
+  return records(await get('/admin/users/deleted-accounts?page=1'), 'الحسابات المحذوفة').map((account) => {
+    const user = account.user ?? account
+    return {
+      ...account,
+      id: firstValue(account, ['id', 'user_id']) ?? firstValue(user, ['id', 'user_id']),
+      name: firstValue(account, ['name', 'full_name']) ?? firstValue(user, ['name', 'full_name']) ?? '—',
+      email: firstValue(account, ['email']) ?? firstValue(user, ['email']) ?? '—',
+      deletedAt: firstValue(account, ['deletedAt', 'deleted_at']) ?? '—',
+      reason: firstValue(account, ['reason', 'deletion_reason']) ?? '—',
+    }
+  })
 }
 
-// إرسال إشعار عام  —  POST /api/admin/broadcast
-// target_topic اختياري (الافتراضي all_users)
 export async function sendBroadcast({ title, body, target_topic = 'all_users' }) {
-  if (USE_MOCK) {
-    await delay(600)
-    return { message: 'sent' }
-  }
   return post('/admin/broadcast', { title, body, target_topic })
 }
 
-/* ---------- الملف الشخصي ---------- */
-// بيانات المشرف الحالي  —  GET /api/admin/profile
 export async function getProfile() {
-  if (USE_MOCK) {
-    await delay(400)
-    return { ...adminProfile, ...storedAdmin() }
+  const response = unwrap(await get('/admin/profile'))
+  const data = response?.admin ?? response?.profile ?? response
+  if (!data || typeof data !== 'object') {
+    throw new Error('صيغة بيانات الملف الشخصي غير متوقعة من الخادم')
   }
-  return get('/admin/profile')
+  const profile = { ...data }
+  if (!profile.name || !profile.email) {
+    throw new Error('استجابة الملف الشخصي لا تحتوي على اسم المشرف وبريده الإلكتروني')
+  }
+  profile.phone ??= ''
+  profile.role ??= profile.role_name ?? 'مشرف النظام'
+  profile.permissions ??= []
+  if (!Array.isArray(profile.permissions)) profile.permissions = []
+  if (profile?.name && profile?.email) saveAdmin(profile)
+  return profile
 }
 
-// حفظ البيانات الشخصية  —  PUT /api/admin/profile   body: { name, email, phone }
+function saveAdmin(admin) {
+  const name = admin?.name
+  const email = admin?.email
+  if (name && email) localStorage.setItem('admin', JSON.stringify({ name, email }))
+}
+
 export async function updateProfile({ name, email, phone }) {
-  if (USE_MOCK) {
-    await delay(500)
-    saveAdmin({ name, email })
-    return { ...adminProfile, ...storedAdmin(), phone }
+  const response = unwrap(await put('/admin/profile', { name, email, phone }))
+  const profile = response?.admin ?? response?.profile ?? response
+  const saved = {
+    ...profile,
+    name: profile?.name ?? name,
+    email: profile?.email ?? email,
+    phone: profile?.phone ?? phone,
   }
-  const saved = await put('/admin/profile', { name, email, phone })
-  saveAdmin({ name: saved.name ?? name, email: saved.email ?? email })
+  saveAdmin(saved)
   return saved
 }
 
-// تغيير كلمة المرور
-// ملحوظة: ملف الـ endpoints مفيهوش مسار لده، فالمسار مؤقت — عدّله لما الباك إند يحدده
-// (ممكن يكون نفس PUT /admin/profile مع حقول كلمة المرور)
 export async function changePassword({ current_password, password, password_confirmation }) {
-  if (USE_MOCK) {
-    await delay(500)
-    return { message: 'updated' }
-  }
-  return put('/admin/profile/password', { current_password, password, password_confirmation })
-}
-
-// تسجيل الدخول — مسار مؤقت (POST /api/admin/login) ومش موجود في ملف الـ endpoints
-// المتوقع من الـ API: { token, admin: { name, email } }
-export async function login({ email, password }) {
-  if (USE_MOCK) {
-    await delay(500)
-    // في الوضع التجريبي الاسم بيتاخد من أول الإيميل
-    const mail = email.trim()
-    localStorage.setItem('token', 'mock-token')
-    saveAdmin({ name: mail.split('@')[0], email: mail })
-    return { ok: true }
-  }
-  const res = await fetch(`${import.meta.env.VITE_API_URL}/admin/login`, {
-    method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
+  return post('/auth/change-password', {
+    current_password,
+    new_password: password,
+    new_password_confirmation: password_confirmation,
   })
-  if (!res.ok) throw new Error('البريد الإلكتروني أو كلمة المرور غير صحيحة')
-  const data = await res.json()
-  localStorage.setItem('token', data.token)
-  if (data.admin) saveAdmin(data.admin)
-  return data
 }
 
-// تسجيل الخروج — مسار مؤقت (POST /api/admin/logout) ومش موجود في ملف الـ endpoints
-// الـ token بيتمسح من المتصفح في كل الأحوال حتى لو الطلب فشل
+export async function login({ email, password, remember = true }) {
+  const response = await request('/auth/login', {
+    method: 'POST',
+    authenticated: false,
+    body: { login: email, password, remember },
+  })
+  const result = unwrap(response)
+  const token = firstValue(result, ['token', 'access_token'])
+  if (!token) throw new Error('استجابة تسجيل الدخول لا تحتوي على رمز الدخول')
+
+  localStorage.removeItem('token')
+  sessionStorage.removeItem('token')
+  if (remember) localStorage.setItem('token', token)
+  else sessionStorage.setItem('token', token)
+  saveAdmin(result.admin ?? result.user)
+  return result
+}
+
 export async function logout() {
   try {
-    if (!USE_MOCK) await post('/admin/logout')
-  } catch {
-    /* مش مهم لو فشل */
+    return await post('/auth/logout', {})
   } finally {
     localStorage.removeItem('token')
+    sessionStorage.removeItem('token')
     localStorage.removeItem('admin')
   }
 }
 
-/* ---------- إدارة المشرفين ---------- */
-// قائمة المشرفين  —  GET /api/admin/admins
 export async function getAdmins() {
-  if (USE_MOCK) {
-    await delay(400)
-    // صف المشرف الحالي بياخد اسمه وإيميله من اللي داخل الموقع
-    const me = storedAdmin()
-    return admins.map((a) => (a.is_self && me ? { ...a, ...me } : { ...a }))
-  }
-  return get('/admin/admins')
+  return records(await get('/admin/admins'), 'المشرفين').map(normalizeAdmin)
 }
 
-// إنشاء مشرف  —  POST /api/admin/admins
-// body: { name, email, phone, password, password_confirmation }  (الأسماء ممكن تتعدل حسب الباك إند)
+function normalizeAdmin(admin) {
+  let currentAdmin
+  try {
+    currentAdmin = JSON.parse(localStorage.getItem('admin') || 'null')
+  } catch {
+    currentAdmin = null
+  }
+  const status = firstValue(admin, ['status'])
+    ?? (admin.is_active === false || admin.is_active === 0 ? 'disabled' : 'active')
+  const id = firstValue(admin, ['id', 'admin_id'])
+  if (id === undefined) throw new Error('بيانات مشرف غير مكتملة: المعرف غير موجود')
+  return {
+    ...admin,
+    id,
+    name: firstValue(admin, ['name', 'full_name']) ?? '—',
+    email: firstValue(admin, ['email']) ?? '—',
+    phone: firstValue(admin, ['phone']) ?? '—',
+    status: status === 'inactive' ? 'disabled' : status,
+    created_at: firstValue(admin, ['created_at', 'createdAt']) ?? '—',
+    is_self: Boolean(admin.is_self || (currentAdmin?.email && currentAdmin.email === admin.email)),
+  }
+}
+
 export async function createAdmin(payload) {
-  if (USE_MOCK) {
-    await delay(500)
-    if (admins.some((a) => a.email.toLowerCase() === payload.email.toLowerCase())) {
-      throw new Error('هذا البريد الإلكتروني مستخدم بالفعل')
-    }
-    return {
-      id: Date.now(),
-      name: payload.name,
-      email: payload.email,
-      phone: payload.phone,
-      status: 'active',
-      created_at: new Date().toISOString().slice(0, 10),
-      is_self: false,
-    }
+  const result = unwrap(await post('/admin/admins', payload))
+  const admin = result?.admin ?? result
+  if (!admin || typeof admin !== 'object' || !firstValue(admin, ['id', 'admin_id'])) {
+    throw new Error('استجابة إنشاء المشرف غير مكتملة من الخادم')
   }
-  return post('/admin/admins', payload)
+  return normalizeAdmin(admin)
 }
 
-// تعطيل مشرف  —  POST /api/admin/admins/{id}/disable
 export async function disableAdmin(id) {
-  if (USE_MOCK) {
-    await delay(300)
-    return { status: 'disabled' }
-  }
-  return post(`/admin/admins/${id}/disable`)
+  return post(`/admin/admins/${encodeURIComponent(id)}/disable`)
 }
 
-// تفعيل مشرف  —  POST /api/admin/admins/{id}/enable
 export async function enableAdmin(id) {
-  if (USE_MOCK) {
-    await delay(300)
-    return { status: 'active' }
-  }
-  return post(`/admin/admins/${id}/enable`)
+  return post(`/admin/admins/${encodeURIComponent(id)}/enable`)
 }
 
-// حذف مشرف  —  DELETE /api/admin/admins/{id}
 export async function deleteAdmin(id) {
-  if (USE_MOCK) {
-    await delay(300)
-    return {}
-  }
-  return del(`/admin/admins/${id}`)
+  return del(`/admin/admins/${encodeURIComponent(id)}`)
 }
 
-/* ---------- نسيت كلمة المرور ----------
-   ملحوظة: المسارات دي مش موجودة في ملف الـ endpoints، فهي مؤقتة — عدّلها لما الباك إند يحددها.
-   الخطوات: 1) إرسال الرمز على الإيميل  2) التحقق من الرمز  3) تعيين كلمة مرور جديدة */
-
-// 1) إرسال رمز التحقق  —  POST /api/admin/forgot-password   body: { email }
 export async function requestPasswordReset({ email }) {
-  if (USE_MOCK) {
-    await delay(600)
-    return { message: 'sent' }
-  }
-  return post('/admin/forgot-password', { email })
-}
-
-// 2) التحقق من الرمز  —  POST /api/admin/verify-otp   body: { email, code }
-// المتوقع يرجّع reset_token (لو الباك إند بيستخدمه) لاستخدامه في الخطوة الجاية
-export async function verifyResetCode({ email, code }) {
-  if (USE_MOCK) {
-    await delay(500)
-    if (code !== MOCK_OTP) throw new Error('رمز التحقق غير صحيح')
-    return { reset_token: 'mock-reset-token' }
-  }
-  const res = await fetch(`${import.meta.env.VITE_API_URL}/admin/verify-otp`, {
+  return request('/auth/forgot-password', {
     method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, code }),
+    authenticated: false,
+    body: { email },
   })
-  if (!res.ok) throw new Error('رمز التحقق غير صحيح')
-  return res.json()
 }
 
-// 3) كلمة المرور الجديدة  —  POST /api/admin/reset-password
-// body: { email, code, reset_token, password, password_confirmation }
-export async function resetPassword(payload) {
-  if (USE_MOCK) {
-    await delay(600)
-    return { message: 'updated' }
-  }
-  return post('/admin/reset-password', payload)
+export async function resetPassword({ email, otp, password, password_confirmation }) {
+  return request('/auth/reset-password', {
+    method: 'POST',
+    authenticated: false,
+    body: { email, otp, password, password_confirmation },
+  })
 }

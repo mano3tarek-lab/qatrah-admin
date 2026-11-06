@@ -12,6 +12,8 @@ export default function Login() {
   const [toast, setToast] = useState(
     location.state?.loggedOut
       ? { text: 'تم تسجيل الخروج بنجاح' }
+      : location.state?.logoutError
+        ? { text: `تم إنهاء الجلسة محلياً، لكن تعذر تسجيل الخروج من الخادم: ${location.state.logoutError}`, error: true }
       : location.state?.passwordReset
         ? { text: 'تم تغيير كلمة المرور بنجاح — سجّل الدخول بكلمة المرور الجديدة' }
         : null,
@@ -23,7 +25,7 @@ export default function Login() {
   const [error, setError] = useState(null) // { field: 'email' | 'password', message }
 
   useEffect(() => {
-    if (location.state?.loggedOut || location.state?.passwordReset) {
+    if (location.state?.loggedOut || location.state?.logoutError || location.state?.passwordReset) {
       // نمسح الـ state عشان التوست ميرجعش لو عملت refresh
       navigate(location.pathname, { replace: true, state: null })
     }
@@ -40,9 +42,10 @@ export default function Login() {
   const handleSubmit = async (e) => {
     e.preventDefault()
 
-    const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
-    if (!emailOk) {
-      setError({ field: 'email', message: 'أدخل بريداً إلكترونياً صحيحاً' })
+    const identifier = email.trim()
+    const identifierOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier) || /^\+?\d{10,15}$/.test(identifier)
+    if (!identifierOk) {
+      setError({ field: 'email', message: 'أدخل بريداً إلكترونياً أو رقم هاتف صحيحاً' })
       return
     }
 
@@ -57,7 +60,7 @@ export default function Login() {
     setError(null)
     setBusy(true)
     try {
-      await login({ email: email.trim(), password })
+      await login({ email: email.trim(), password, remember })
       navigate('/dashboard', { state: { welcome: true } })
     } catch (err) {
       setError({ field: 'password', message: err.message })
@@ -128,14 +131,15 @@ export default function Login() {
           </p>
 
           <form onSubmit={handleSubmit} noValidate>
-            {/* البريد */}
+            {/* البريد أو الهاتف */}
             <div className="mb-4">
               <label htmlFor="email" className="form-label fw-semibold small">
-                البريد الإلكتروني
+                البريد الإلكتروني أو رقم الهاتف
               </label>
               <input
                 id="email"
-                type="email"
+                type="text"
+                autoComplete="username"
                 className="form-control qt-input rounded-3"
                 dir="rtl"
                 style={{
@@ -143,7 +147,7 @@ export default function Login() {
                   textAlign: 'right',
                   ...(error?.field === 'email' && { borderColor: '#E7000B' }),
                 }}
-                placeholder="admin@qatrah.app"
+                placeholder="admin@qatrah.app أو 01012345678"
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value)

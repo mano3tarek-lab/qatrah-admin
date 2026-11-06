@@ -374,14 +374,14 @@ function PermissionsCard({ permissions }) {
 /* ---------- الصفحة ---------- */
 export default function Profile() {
   const [profile, setProfile] = useState(null)
-  const [failed, setFailed] = useState(false)
+  const [error, setError] = useState('')
   const [toast, setToast] = useState(null)
 
   useEffect(() => {
     let alive = true
     getProfile()
       .then((d) => alive && setProfile(d))
-      .catch(() => alive && setFailed(true))
+      .catch((err) => alive && setError(err.message))
     return () => {
       alive = false
     }
@@ -439,12 +439,12 @@ export default function Profile() {
         }
       `}</style>
 
-      {failed && (
+      {error && (
         <div className="text-center" style={{ padding: 64, fontSize: 14, color: '#99A1AF' }}>
-          تعذر تحميل البيانات
+          تعذر تحميل البيانات: {error}
         </div>
       )}
-      {!profile && !failed && (
+      {!profile && !error && (
         <div className="text-center" style={{ padding: 64, fontSize: 14, color: '#99A1AF' }}>
           جاري التحميل...
         </div>
