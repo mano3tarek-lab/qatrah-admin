@@ -3,7 +3,96 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import logo from '../assets/logo-light.png'
 import Layout, { Icon, RED, DARK } from '../components/Layout'
-import { getDashboardData } from '../services/api'
+
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://patchier-reece-ungnarled.ngrok-free.dev')
+  .replace(/\/+$/, '')
+const API_URL = API_BASE_URL.endsWith('/api') ? API_BASE_URL : `${API_BASE_URL}/api`
+
+async function getApi(path) {
+  const token = localStorage.getItem('token') || sessionStorage.getItem('token')
+  const response = await fetch(`${API_URL}${path}`, {
+    headers: {
+      Accept: 'application/json',
+      'ngrok-skip-browser-warning': 'true',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  })
+  const result = await response.json().catch(() => null)
+  if (!response.ok) throw new Error(result?.message || 'تعذر تحميل بيانات لوحة التحكم')
+  return result?.data ?? result
+}
+
+function firstValue(source, keys) {
+  return keys.map((key) => source?.[key]).find((value) => value !== undefined && value !== null)
+}
+
+function numberValue(source, keys, label) {
+  const value = Number(firstValue(source, keys))
+  if (!Number.isFinite(value)) throw new Error(`استجابة الخادم لا تحتوي على ${label}`)
+  return value
+}
+
+function getRecords(payload, label) {
+  const data = payload?.data ?? payload
+  const list = Array.isArray(data) ? data : data?.alerts ?? data?.items
+  if (!Array.isArray(list)) throw new Error(`صيغة قائمة ${label} غير متوقعة من الخادم`)
+  return list
+}
+
+async function getDashboardData() {
+  const [summary, alertsResponse] = await Promise.all([
+    getApi('/admin/dashboard/stats'),
+    getApi('/admin/dashboard/urgent-alerts'),
+  ])
+  const stats = summary?.stats ?? summary
+  const cards = [
+    { key: 'totalUsers', title: 'إجمالي المستخدمون', hint: 'اجمالي الحسابات المسجلة', tone: 'green', icon: 'users', fields: ['total_users', 'totalUsers', 'users_count', 'users_total', 'total_accounts'] },
+    { key: 'activeEmergencies', title: 'الاستغاثات النشطة', hint: 'للمستخدمين النشطين حالياً', tone: 'red', icon: 'drop', fields: ['active_emergencies', 'active_blood_requests', 'active_requests', 'activeBloodRequests', 'activeEmergencies'] },
+    { key: 'newReports', title: 'البلاغات الجديدة', hint: 'بلاغات تحتاج إلى مراجعة', tone: 'amber', icon: 'alert', fields: ['new_reports', 'pending_reports', 'pending_reports_count', 'newReports'] },
+    { key: 'bannedAccounts', title: 'الحسابات المحظورة', hint: 'إجمالي الحسابات المحظورة', tone: 'maroon', icon: 'ban', fields: ['banned_accounts', 'banned_users', 'banned_count', 'bannedAccounts'] },
+  ].map((card) => ({
+    ...card,
+    value: numberValue(stats, card.fields, card.title),
+    trend: firstValue(stats, [`${card.key}_trend`, `${card.key}Trend`, 'trend']) ?? null,
+  }))
+
+  const alerts = getRecords(alertsResponse, 'التنبيهات').map((alert) => {
+    const user = alert.user ?? {}
+    const name = alert.name ?? alert.user_name ?? alert.full_name ?? user.name ?? user.full_name
+    const userId = alert.userId ?? alert.user_id ?? user.id ?? user.user_id
+    if (!name || userId === undefined) throw new Error('بيانات تنبيه غير مكتملة من الخادم')
+    return {
+      ...alert,
+      id: alert.id ?? userId,
+      userId,
+      name,
+      initial: alert.initial ?? name.trim()[0] ?? '',
+      description: alert.description ?? alert.reason ?? alert.flag_reason ?? '—',
+      risk: numberValue(alert, ['risk', 'risk_score'], 'مؤشر خطر التنبيه'),
+    }
+  })
+
+  const rawDistribution = summary?.distribution
+    ?? summary?.user_status_breakdown
+    ?? summary?.user_status_counts
+    ?? summary?.account_status_counts
+    ?? summary?.account_status_breakdown
+    ?? summary?.status_breakdown
+    ?? summary?.users_by_status
+    ?? stats
+  const distribution = [
+    { key: 'verified', label: 'موثّقة وسليمة', fields: ['verified', 'verified_users', 'verified_count'], color: '#00A63E' },
+    { key: 'active', label: 'نشطة', fields: ['active_users', 'active_accounts', 'active_count', 'active'], color: '#3B82F6' },
+    { key: 'review', label: 'تحت المراجعة', fields: ['review', 'under_review', 'under_review_users', 'under_review_count', 'pending_review', 'flagged'], color: '#F97316' },
+    { key: 'banned', label: 'محظورة', fields: ['banned', 'banned_users', 'banned_count'], color: '#7F1D1D' },
+  ].map((category) => {
+    const count = numberValue(rawDistribution, category.fields, `عدد الحسابات ${category.label}`)
+    const total = numberValue(stats, ['total_users', 'totalUsers', 'users_count', 'users_total', 'total_accounts'], 'إجمالي المستخدمين')
+    return { ...category, count, percent: total > 0 ? (count / total) * 100 : 0 }
+  })
+
+  return { stats: cards, alerts, distribution }
+}
 
 // أقصى ارتفاع لقائمة التنبيهات قبل ما يظهر الاسكرول: 3 صفوف (كل صف 93px)
 // كبّره لو عايز تظهر صفوف أكتر، مثلاً 372 لـ 4 صفوف

@@ -5,9 +5,106 @@ import Layout, { Icon, RED, DARK } from '../components/Layout'
 import { BloodBadge, StatusBadge, riskTone } from '../components/Badges'
 import ConfirmDialog from '../components/ConfirmDialog'
 import Toast from '../components/Toast'
-import { banUser, dismissFlag, getUserDetails, unbanUser } from '../services/api'
 
 const GREEN = '#00A63E'
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://patchier-reece-ungnarled.ngrok-free.dev')
+  .replace(/\/+$/, '')
+const API_URL = API_BASE_URL.endsWith('/api') ? API_BASE_URL : `${API_BASE_URL}/api`
+
+async function userRequest(path, method = 'GET') {
+  const token = localStorage.getItem('token') || sessionStorage.getItem('token')
+  const response = await fetch(`${API_URL}${path}`, {
+    method,
+    headers: {
+      Accept: 'application/json',
+      'ngrok-skip-browser-warning': 'true',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  })
+  const result = await response.json().catch(() => null)
+  if (!response.ok) throw new Error(result?.message || 'تعذر تنفيذ طلب المستخدم')
+  return result?.data ?? result
+}
+
+function normalizeUserDetails(payload) {
+  const user = payload?.user ?? payload
+  const profile = user.profile ?? {}
+  const ai = user.ai ?? user.ai_monitoring ?? {}
+  const stats = user.stats ?? {}
+  const documents = user.kyc ?? user.id_documents ?? user.documents ?? {}
+  const name = user.name ?? user.full_name ?? profile.name ?? profile.full_name
+  if (!name) throw new Error('استجابة تفاصيل المستخدم لا تحتوي على الاسم')
+  const risk = Number(user.risk ?? user.risk_score ?? ai.risk_score)
+  const trust = Number(user.trust ?? user.trust_score ?? user.trust_points)
+  if (!Number.isFinite(risk) || !Number.isFinite(trust)) {
+    throw new Error('استجابة تفاصيل المستخدم لا تحتوي على تقييم المخاطر والثقة')
+  }
+  const rawStatus = user.status ?? user.account_status
+  const status = ['under_review', 'pending_review', 'flagged', 'needs_review'].includes(rawStatus)
+    ? 'review'
+    : ['auto_banned', 'blocked'].includes(rawStatus)
+      ? 'banned'
+      : rawStatus ?? (user.is_flagged ? 'review' : 'active')
+  const reviews = user.reviews ?? user.ratings ?? []
+  const noShows = user.noShows ?? user.no_shows ?? user.no_show_records ?? []
+  const warnings = ai.warnings ?? ai.ai_reasons ?? ai.reasons ?? user.ai_reasons ?? []
+  return {
+    ...user,
+    id: user.id ?? user.user_id,
+    name,
+    email: user.email ?? profile.email ?? '—',
+    phone: user.phone ?? profile.phone ?? '—',
+    city: user.city ?? user.governorate ?? profile.city ?? '—',
+    joinedAt: user.joinedAt ?? user.joined_at ?? user.created_at ?? '—',
+    nationalId: user.nationalId ?? user.national_id ?? profile.national_id ?? '—',
+    bloodType: user.bloodType ?? user.blood_type ?? user.blood_group ?? profile.blood_type ?? '—',
+    risk,
+    trust,
+    status,
+    avatarColor: user.avatarColor ?? ({ review: '#FF6900', verified: '#00A63E', active: '#2B7FFF', banned: '#82181A' }[status] ?? '#2B7FFF'),
+    stats: {
+      donations: stats.donations ?? stats.donation_count ?? stats.donations_count ?? 0,
+      noShows: stats.noShows ?? stats.no_shows ?? stats.no_show_count ?? noShows.length,
+    },
+    ai: {
+      warnings: Array.isArray(warnings) ? warnings : [warnings],
+      recommendation: ai.recommendation ?? ai.ai_recommendation ?? user.ai_recommendation ?? null,
+    },
+    kyc: {
+      front: documents.front ?? documents.front_id ?? documents.front_id_url ?? documents.front_image
+        ?? user.front_id_url ?? user.national_id_front_url ?? null,
+      back: documents.back ?? documents.back_id ?? documents.back_id_url ?? documents.back_image
+        ?? user.back_id_url ?? user.national_id_back_url ?? null,
+    },
+    reviews: Array.isArray(reviews) ? reviews.map((review, index) => ({
+      id: review.id ?? review.rating_id ?? index,
+      author: review.author ?? review.reviewer_name ?? review.user_name ?? '—',
+      date: review.date ?? review.created_at ?? '—',
+      rating: Number(review.rating ?? review.score ?? 0),
+      comment: review.comment ?? review.review ?? review.content ?? '',
+    })) : [],
+    noShows: Array.isArray(noShows) ? noShows.map((item, index) => ({
+      id: item.id ?? item.request_id ?? index,
+      date: item.date ?? item.created_at ?? '—',
+      hospital: item.hospital ?? item.hospital_name ?? '—',
+      bloodType: item.bloodType ?? item.blood_type ?? item.blood_group ?? '—',
+      patient: item.patient ?? item.patient_name ?? '—',
+    })) : [],
+  }
+}
+
+async function getUserDetails(id) {
+  return normalizeUserDetails(await userRequest(`/admin/users/${encodeURIComponent(id)}`))
+}
+
+async function userAction(id, action, status) {
+  await userRequest(`/admin/users/${encodeURIComponent(id)}/${action}`, 'POST')
+  return { status }
+}
+
+const banUser = (id) => userAction(id, 'ban', 'banned')
+const unbanUser = (id) => userAction(id, 'unban', 'active')
+const dismissFlag = (id) => userAction(id, 'dismiss-flag', 'active')
 
 const TABS = [
   { key: 'community', label: 'المراجعات المجتمعية' },

@@ -2,7 +2,66 @@
 import { useEffect, useState } from 'react'
 import Layout, { Icon, RED, DARK, initialOf } from '../components/Layout'
 import Toast from '../components/Toast'
-import { getProfile, updateProfile, changePassword } from '../services/api'
+
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://patchier-reece-ungnarled.ngrok-free.dev')
+  .replace(/\/+$/, '')
+const API_URL = API_BASE_URL.endsWith('/api') ? API_BASE_URL : `${API_BASE_URL}/api`
+
+async function profileRequest(path, method = 'GET', body) {
+  const token = localStorage.getItem('token') || sessionStorage.getItem('token')
+  const response = await fetch(`${API_URL}${path}`, {
+    method,
+    headers: {
+      Accept: 'application/json',
+      'ngrok-skip-browser-warning': 'true',
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  })
+  const result = await response.json().catch(() => null)
+  if (!response.ok) {
+    const errors = result?.errors ? Object.values(result.errors).flat().join(' ') : ''
+    throw new Error(errors || result?.message || 'تعذر تنفيذ طلب الملف الشخصي')
+  }
+  return result?.data ?? result
+}
+
+async function getProfile() {
+  const result = await profileRequest('/admin/profile')
+  const profile = result?.admin ?? result?.profile ?? result
+  if (!profile || !profile.name || !profile.email) {
+    throw new Error('استجابة الملف الشخصي لا تحتوي على اسم المشرف وبريده الإلكتروني')
+  }
+  const normalized = {
+    ...profile,
+    phone: profile.phone ?? '',
+    role: profile.role ?? profile.role_name ?? 'مشرف النظام',
+    permissions: Array.isArray(profile.permissions) ? profile.permissions : [],
+  }
+  localStorage.setItem('admin', JSON.stringify({ name: normalized.name, email: normalized.email }))
+  return normalized
+}
+
+async function updateProfile({ name, email, phone }) {
+  const result = await profileRequest('/admin/profile', 'PUT', { name, email, phone })
+  const profile = result?.admin ?? result?.profile ?? result
+  const saved = {
+    ...profile,
+    name: profile?.name ?? name,
+    email: profile?.email ?? email,
+    phone: profile?.phone ?? phone,
+  }
+  localStorage.setItem('admin', JSON.stringify({ name: saved.name, email: saved.email }))
+  return saved
+}
+
+const changePassword = ({ current_password, password, password_confirmation }) =>
+  profileRequest('/auth/change-password', 'POST', {
+    current_password,
+    new_password: password,
+    new_password_confirmation: password_confirmation,
+  })
 
 /* ---------- عناصر صغيرة مشتركة في الصفحة ---------- */
 function Card({ children, className = '' }) {

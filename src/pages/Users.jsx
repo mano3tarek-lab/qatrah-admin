@@ -3,7 +3,61 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Layout, { Icon, RED } from '../components/Layout'
 import { BloodBadge, StatusBadge, riskTone } from '../components/Badges'
-import { getUsers } from '../services/api'
+
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://patchier-reece-ungnarled.ngrok-free.dev')
+  .replace(/\/+$/, '')
+const API_URL = API_BASE_URL.endsWith('/api') ? API_BASE_URL : `${API_BASE_URL}/api`
+
+async function getUsers() {
+  const token = localStorage.getItem('token') || sessionStorage.getItem('token')
+  const response = await fetch(`${API_URL}/admin/users?page=1`, {
+    headers: {
+      Accept: 'application/json',
+      'ngrok-skip-browser-warning': 'true',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  })
+  const result = await response.json().catch(() => null)
+  if (!response.ok) throw new Error(result?.message || 'تعذر تحميل المستخدمين')
+
+  let data = result?.data ?? result
+  if (data && !Array.isArray(data)) {
+    data = data.users ?? data.items ?? data.data
+  }
+  if (!Array.isArray(data)) throw new Error('صيغة قائمة المستخدمين غير متوقعة من الخادم')
+
+  return data.map((user) => {
+    const profile = user.profile ?? {}
+    const name = user.name ?? user.full_name ?? profile.name ?? profile.full_name
+    const id = user.id ?? user.user_id
+    if (!name || id === undefined) throw new Error('بيانات مستخدم غير مكتملة من الخادم')
+    const rawStatus = user.status ?? user.account_status
+    const status = ['under_review', 'pending_review', 'flagged', 'needs_review'].includes(rawStatus)
+      ? 'review'
+      : ['auto_banned', 'blocked'].includes(rawStatus)
+        ? 'banned'
+        : rawStatus ?? (user.is_flagged ? 'review' : 'active')
+    const colors = { review: '#FF6900', verified: '#00A63E', active: '#2B7FFF', banned: '#82181A' }
+    const risk = Number(user.risk ?? user.risk_score)
+    const trust = Number(user.trust ?? user.trust_score ?? user.trust_points)
+    if (!Number.isFinite(risk) || !Number.isFinite(trust)) {
+      throw new Error(`بيانات تقييم المستخدم ${name} غير مكتملة من الخادم`)
+    }
+    return {
+      ...user,
+      id,
+      name,
+      city: user.city ?? user.governorate ?? user.city_name ?? profile.city ?? '—',
+      joinedAt: user.joinedAt ?? user.joined_at ?? user.created_at ?? '—',
+      nationalId: user.nationalId ?? user.national_id ?? profile.national_id ?? '—',
+      bloodType: user.bloodType ?? user.blood_type ?? user.blood_group ?? profile.blood_type ?? '—',
+      risk,
+      trust,
+      status,
+      avatarColor: user.avatarColor ?? colors[status] ?? '#2B7FFF',
+    }
+  })
+}
 
 // الصفوف دي بتتلوّن بخلفية كريمي زي التصميم
 const FLAGGED = new Set(['review', 'banned'])

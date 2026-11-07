@@ -1,7 +1,37 @@
 /* cspell:disable */
 import { useEffect, useMemo, useState } from 'react'
 import Layout, { RED } from '../components/Layout'
-import { getDeletedAccounts } from '../services/api'
+
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://patchier-reece-ungnarled.ngrok-free.dev')
+  .replace(/\/+$/, '')
+const API_URL = API_BASE_URL.endsWith('/api') ? API_BASE_URL : `${API_BASE_URL}/api`
+
+async function getDeletedAccounts() {
+  const token = localStorage.getItem('token') || sessionStorage.getItem('token')
+  const response = await fetch(`${API_URL}/admin/users/deleted-accounts?page=1`, {
+    headers: {
+      Accept: 'application/json',
+      'ngrok-skip-browser-warning': 'true',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  })
+  const result = await response.json().catch(() => null)
+  if (!response.ok) throw new Error(result?.message || 'تعذر تحميل الحسابات المحذوفة')
+  const data = result?.data ?? result
+  const list = Array.isArray(data) ? data : data?.users ?? data?.items
+  if (!Array.isArray(list)) throw new Error('صيغة الحسابات المحذوفة غير متوقعة من الخادم')
+  return list.map((account) => {
+    const user = account.user ?? account
+    return {
+      ...account,
+      id: account.id ?? account.user_id ?? user.id ?? user.user_id,
+      name: account.name ?? account.full_name ?? user.name ?? user.full_name ?? '—',
+      email: account.email ?? user.email ?? '—',
+      deletedAt: account.deletedAt ?? account.deleted_at ?? '—',
+      reason: account.reason ?? account.deletion_reason ?? '—',
+    }
+  })
+}
 
 const COLUMNS = [
   { label: 'الاسم', width: '25%' },

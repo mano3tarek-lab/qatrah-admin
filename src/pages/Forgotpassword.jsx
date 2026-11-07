@@ -4,15 +4,36 @@ import { useNavigate } from 'react-router-dom'
 import logo from '../assets/logo.png'
 import { Icon } from '../components/Layout'
 import Toast from '../components/Toast'
-import {
-  requestPasswordReset,
-  resetPassword,
-} from '../services/api'
 
 const RED = '#E7000B'
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const OTP_LENGTH = 6
 const RESEND_SECONDS = 60
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://patchier-reece-ungnarled.ngrok-free.dev')
+  .replace(/\/+$/, '')
+const API_URL = API_BASE_URL.endsWith('/api') ? API_BASE_URL : `${API_BASE_URL}/api`
+
+async function passwordRequest(path, body) {
+  const response = await fetch(`${API_URL}${path}`, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'ngrok-skip-browser-warning': 'true',
+    },
+    body: JSON.stringify(body),
+  })
+  const result = await response.json().catch(() => null)
+  if (!response.ok) {
+    const errors = result?.errors ? Object.values(result.errors).flat().join(' ') : ''
+    throw new Error(errors || result?.message || 'تعذر تنفيذ الطلب')
+  }
+  return result
+}
+
+const requestPasswordReset = ({ email }) => passwordRequest('/auth/forgot-password', { email })
+const resetPassword = ({ email, otp, password, password_confirmation }) =>
+  passwordRequest('/auth/reset-password', { email, otp, password, password_confirmation })
 
 /* ---------- عناصر صغيرة ---------- */
 function MailIcon({ size = 16 }) {

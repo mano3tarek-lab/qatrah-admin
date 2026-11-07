@@ -3,13 +3,69 @@ import { useEffect, useMemo, useState } from 'react'
 import Layout, { Icon, RED, DARK, initialOf } from '../components/Layout'
 import ConfirmDialog from '../components/Confirmdialog'
 import Toast from '../components/Toast'
-import {
-  getAdmins,
-  createAdmin,
-  disableAdmin,
-  enableAdmin,
-  deleteAdmin,
-} from '../services/api'
+
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://patchier-reece-ungnarled.ngrok-free.dev')
+  .replace(/\/+$/, '')
+const API_URL = API_BASE_URL.endsWith('/api') ? API_BASE_URL : `${API_BASE_URL}/api`
+
+async function adminsRequest(path, method = 'GET', body) {
+  const token = localStorage.getItem('token') || sessionStorage.getItem('token')
+  const response = await fetch(`${API_URL}${path}`, {
+    method,
+    headers: {
+      Accept: 'application/json',
+      'ngrok-skip-browser-warning': 'true',
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  })
+  const result = await response.json().catch(() => null)
+  if (!response.ok) {
+    const errors = result?.errors ? Object.values(result.errors).flat().join(' ') : ''
+    throw new Error(errors || result?.message || 'تعذر تنفيذ طلب إدارة المشرفين')
+  }
+  return result?.data ?? result
+}
+
+function normalizeAdmin(admin) {
+  let currentAdmin
+  try {
+    currentAdmin = JSON.parse(localStorage.getItem('admin') || 'null')
+  } catch {
+    currentAdmin = null
+  }
+  const id = admin.id ?? admin.admin_id
+  if (id === undefined) throw new Error('بيانات مشرف غير مكتملة من الخادم')
+  return {
+    ...admin,
+    id,
+    name: admin.name ?? admin.full_name ?? '—',
+    email: admin.email ?? '—',
+    phone: admin.phone ?? '—',
+    status: admin.status ?? (admin.is_active === false || admin.is_active === 0 ? 'disabled' : 'active'),
+    created_at: admin.created_at ?? admin.createdAt ?? '—',
+    is_self: Boolean(admin.is_self || (currentAdmin?.email && currentAdmin.email === admin.email)),
+  }
+}
+
+async function getAdmins() {
+  const result = await adminsRequest('/admin/admins')
+  const data = result?.admins ?? result?.items ?? result
+  if (!Array.isArray(data)) throw new Error('صيغة قائمة المشرفين غير متوقعة من الخادم')
+  return data.map(normalizeAdmin)
+}
+
+async function createAdmin(payload) {
+  const result = await adminsRequest('/admin/admins', 'POST', payload)
+  const admin = result?.admin ?? result
+  if (!admin || typeof admin !== 'object') throw new Error('استجابة إنشاء المشرف غير متوقعة')
+  return normalizeAdmin(admin)
+}
+
+const disableAdmin = (id) => adminsRequest(`/admin/admins/${encodeURIComponent(id)}/disable`, 'POST')
+const enableAdmin = (id) => adminsRequest(`/admin/admins/${encodeURIComponent(id)}/enable`, 'POST')
+const deleteAdmin = (id) => adminsRequest(`/admin/admins/${encodeURIComponent(id)}`, 'DELETE')
 
 const COLUMNS = [
   { label: 'الاسم', width: '26%' },

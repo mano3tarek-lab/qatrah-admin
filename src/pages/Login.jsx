@@ -3,7 +3,39 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import logo from '../assets/logo.png'
 import Toast from '../components/Toast'
-import { login } from '../services/api'
+
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://patchier-reece-ungnarled.ngrok-free.dev')
+  .replace(/\/+$/, '')
+const API_URL = API_BASE_URL.endsWith('/api') ? API_BASE_URL : `${API_BASE_URL}/api`
+
+async function login({ email, password, remember }) {
+  const response = await fetch(`${API_URL}/auth/login`, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'ngrok-skip-browser-warning': 'true',
+    },
+    body: JSON.stringify({ login: email, password, remember }),
+  })
+  const result = await response.json().catch(() => null)
+  if (!response.ok) {
+    const errors = result?.errors ? Object.values(result.errors).flat().join(' ') : ''
+    throw new Error(errors || result?.message || 'تعذر تسجيل الدخول')
+  }
+  const data = result?.data ?? result
+  const token = data?.token ?? data?.access_token
+  if (!token) throw new Error('استجابة تسجيل الدخول لا تحتوي على رمز الدخول')
+
+  localStorage.removeItem('token')
+  sessionStorage.removeItem('token')
+  if (remember) localStorage.setItem('token', token)
+  else sessionStorage.setItem('token', token)
+  const admin = data.admin ?? data.user
+  if (admin?.name && admin?.email) {
+    localStorage.setItem('admin', JSON.stringify({ name: admin.name, email: admin.email }))
+  }
+}
 
 export default function Login() {
   const navigate = useNavigate()

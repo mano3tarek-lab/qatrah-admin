@@ -4,7 +4,30 @@ import logo from '../assets/logo.png'
 import Layout, { Icon, RED } from '../components/Layout'
 import ConfirmDialog from '../components/ConfirmDialog'
 import Toast from '../components/Toast'
-import { sendBroadcast } from '../services/api'
+
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://patchier-reece-ungnarled.ngrok-free.dev')
+  .replace(/\/+$/, '')
+const API_URL = API_BASE_URL.endsWith('/api') ? API_BASE_URL : `${API_BASE_URL}/api`
+
+async function sendBroadcast({ title, body, target_topic = 'all_users' }) {
+  const token = localStorage.getItem('token') || sessionStorage.getItem('token')
+  const response = await fetch(`${API_URL}/admin/broadcast`, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'ngrok-skip-browser-warning': 'true',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ title, body, target_topic }),
+  })
+  const result = await response.json().catch(() => null)
+  if (!response.ok) {
+    const errors = result?.errors ? Object.values(result.errors).flat().join(' ') : ''
+    throw new Error(errors || result?.message || 'تعذر إرسال الإشعار')
+  }
+  return result
+}
 
 /* ---------- معاينة الإشعار (بتظهر أول ما تبدأ تكتب) ---------- */
 function Preview({ title, body }) {

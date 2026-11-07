@@ -4,7 +4,53 @@ import { Link } from 'react-router-dom'
 import Layout, { Icon, RED } from '../components/Layout'
 import ConfirmDialog from '../components/ConfirmDialog'
 import Toast from '../components/Toast'
-import { approveReport, getReports, rejectReport } from '../services/api'
+
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://patchier-reece-ungnarled.ngrok-free.dev')
+  .replace(/\/+$/, '')
+const API_URL = API_BASE_URL.endsWith('/api') ? API_BASE_URL : `${API_BASE_URL}/api`
+
+async function reportRequest(path, method = 'GET') {
+  const token = localStorage.getItem('token') || sessionStorage.getItem('token')
+  const response = await fetch(`${API_URL}${path}`, {
+    method,
+    headers: {
+      Accept: 'application/json',
+      'ngrok-skip-browser-warning': 'true',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  })
+  const result = await response.json().catch(() => null)
+  if (!response.ok) throw new Error(result?.message || 'تعذر تنفيذ طلب البلاغ')
+  return result?.data ?? result
+}
+
+async function getReports() {
+  const data = await reportRequest('/admin/reports?status=pending&page=1')
+  const list = Array.isArray(data) ? data : data?.reports ?? data?.items
+  if (!Array.isArray(list)) throw new Error('صيغة قائمة البلاغات غير متوقعة من الخادم')
+  return list.map((report) => {
+    const reporter = report.reporter
+    const reportedUser = report.reported_user ?? report.reportedUser
+      ?? (typeof report.reported === 'object' ? report.reported : {})
+    return {
+      ...report,
+      id: report.id ?? report.report_id,
+      reporter: (typeof reporter === 'object' ? reporter.name ?? reporter.full_name : reporter)
+        ?? report.reporter_name ?? report.reporter_full_name ?? '—',
+      reported: report.reported_user_name ?? report.reported_name
+        ?? (typeof report.reported === 'object' ? undefined : report.reported)
+        ?? reportedUser.name ?? reportedUser.full_name ?? '—',
+      reportedUserId: report.reportedUserId ?? report.reported_user_id ?? reportedUser.id ?? reportedUser.user_id,
+      reason: report.reason ?? report.report_reason ?? report.reason_label ?? '—',
+      details: report.details ?? report.description ?? report.message ?? '—',
+      date: report.date ?? report.created_at ?? '—',
+      status: report.status ?? 'pending',
+    }
+  })
+}
+
+const approveReport = (id) => reportRequest(`/admin/reports/${encodeURIComponent(id)}/approve`, 'POST')
+const rejectReport = (id) => reportRequest(`/admin/reports/${encodeURIComponent(id)}/reject`, 'POST')
 
 /* ---------- حالات البلاغ ---------- */
 const STATUS = {

@@ -5,7 +5,55 @@ import logo from '../assets/logo-light.png'
 import wordmark from '../assets/wordmark.png'
 import qatrahText from '../assets/qatrah-text.png'
 import ConfirmDialog from './Confirmdialog'
-import { getShell, logout } from '../services/api'
+
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://patchier-reece-ungnarled.ngrok-free.dev')
+  .replace(/\/+$/, '')
+const API_URL = API_BASE_URL.endsWith('/api') ? API_BASE_URL : `${API_BASE_URL}/api`
+
+async function adminRequest(path, method = 'GET') {
+  const token = localStorage.getItem('token') || sessionStorage.getItem('token')
+  const response = await fetch(`${API_URL}${path}`, {
+    method,
+    headers: {
+      Accept: 'application/json',
+      'ngrok-skip-browser-warning': 'true',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  })
+  const result = await response.json().catch(() => null)
+  if (!response.ok) throw new Error(result?.message || 'تعذر تنفيذ الطلب')
+  return result?.data ?? result
+}
+
+async function getShell() {
+  const result = await adminRequest('/admin/profile')
+  const admin = result?.admin ?? result?.profile ?? result
+  if (!admin?.name || !admin?.email) {
+    throw new Error('استجابة الملف الشخصي لا تحتوي على بيانات المشرف')
+  }
+  localStorage.setItem('admin', JSON.stringify({ name: admin.name, email: admin.email }))
+  return {
+    admin: { name: admin.name, email: admin.email, initial: admin.name.trim()[0] },
+    menu: [
+      { key: 'home', label: 'الرئيسية', icon: 'home', badge: null, path: '/dashboard' },
+      { key: 'users', label: 'المستخدمين', icon: 'user', badge: null, path: '/users' },
+      { key: 'reports', label: 'البلاغات', icon: 'alert', badge: null, path: '/reports' },
+      { key: 'deleted', label: 'الحسابات المحذوفة', icon: 'ban', badge: null, path: '/deleted' },
+      { key: 'notifications', label: 'الإشعارات', icon: 'bell', badge: null, path: '/notifications' },
+      { key: 'admins', label: 'إدارة المشرفين', icon: 'shield', badge: null, path: '/admins' },
+    ],
+  }
+}
+
+async function logout() {
+  try {
+    return await adminRequest('/auth/logout', 'POST')
+  } finally {
+    localStorage.removeItem('token')
+    sessionStorage.removeItem('token')
+    localStorage.removeItem('admin')
+  }
+}
 
 /* ---------- ألوان مشتركة ---------- */
 export const RED = '#E7000B' // الأحمر الأساسي (أزرار، فورم)
