@@ -44,15 +44,19 @@ function normalizeAdmin(admin) {
     email: admin.email ?? '—',
     phone: admin.phone ?? '—',
     status: admin.status ?? (admin.is_active === false || admin.is_active === 0 ? 'disabled' : 'active'),
-    created_at: admin.created_at ?? admin.createdAt ?? '—',
+    created_at: String(admin.created_at ?? admin.createdAt ?? '—').slice(0, 10),
     is_self: Boolean(admin.is_self || (currentAdmin?.email && currentAdmin.email === admin.email)),
   }
 }
 
 async function getAdmins() {
   const result = await adminsRequest('/admin/admins')
-  const data = result?.admins ?? result?.items ?? result
-  if (!Array.isArray(data)) throw new Error('صيغة قائمة المشرفين غير متوقعة من الخادم')
+  // الرد المقسّم لصفحات (Laravel paginate) بيحط القائمة في data.data
+  const data = result?.admins ?? result?.items ?? result?.data ?? result
+  if (!Array.isArray(data)) {
+    console.warn('[Qatrah] رد admins غير متوقع:', result)
+    throw new Error('صيغة قائمة المشرفين غير متوقعة من الخادم')
+  }
   return data.map(normalizeAdmin)
 }
 

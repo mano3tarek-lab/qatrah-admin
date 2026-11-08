@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import Layout, { Icon, RED, DARK } from '../components/Layout'
 import { BloodBadge, StatusBadge, riskTone } from '../components/Badges'
-import ConfirmDialog from '../components/ConfirmDialog'
+import ConfirmDialog from '../components/Confirmdialog'
 import Toast from '../components/Toast'
 
 const GREEN = '#00A63E'
@@ -26,69 +26,80 @@ async function userRequest(path, method = 'GET') {
   return result?.data ?? result
 }
 
+const FILE_ORIGIN = API_URL.replace(/\/api$/, '')
+const fileUrl = (v) => {
+  if (!v || typeof v !== 'string') return null
+  return /^(https?:|data:|blob:)/i.test(v) ? v : `${FILE_ORIGIN}/${v.replace(/^\/+/, '')}`
+}
+const toNum = (v) => {
+  const n = Number(v)
+  return Number.isFinite(n) ? Math.round(n) : 0
+}
+const BANNED = ['banned', 'auto_banned', 'blocked']
+const REVIEW = ['under_review', 'pending_review', 'flagged', 'needs_review', 'review']
+
+// الرد الحقيقي: { user_info, id_documents, ai_monitoring, quick_stats, ratings_and_comments, no_show_records }
 function normalizeUserDetails(payload) {
-  const user = payload?.user ?? payload
-  const profile = user.profile ?? {}
-  const ai = user.ai ?? user.ai_monitoring ?? {}
-  const stats = user.stats ?? {}
-  const documents = user.kyc ?? user.id_documents ?? user.documents ?? {}
-  const name = user.name ?? user.full_name ?? profile.name ?? profile.full_name
-  if (!name) throw new Error('استجابة تفاصيل المستخدم لا تحتوي على الاسم')
-  const risk = Number(user.risk ?? user.risk_score ?? ai.risk_score)
-  const trust = Number(user.trust ?? user.trust_score ?? user.trust_points)
-  if (!Number.isFinite(risk) || !Number.isFinite(trust)) {
-    throw new Error('استجابة تفاصيل المستخدم لا تحتوي على تقييم المخاطر والثقة')
+  const user = payload?.user_info ?? payload?.user ?? payload ?? {}
+  const docs = payload?.id_documents ?? {}
+  const ai = payload?.ai_monitoring ?? {}
+  const stats = payload?.quick_stats ?? {}
+  const name = user.name ?? user.full_name
+  if (!name) {
+    console.warn('[Qatrah] رد تفاصيل المستخدم غير متوقع:', payload)
+    throw new Error('استجابة تفاصيل المستخدم لا تحتوي على الاسم')
   }
-  const rawStatus = user.status ?? user.account_status
-  const status = ['under_review', 'pending_review', 'flagged', 'needs_review'].includes(rawStatus)
-    ? 'review'
-    : ['auto_banned', 'blocked'].includes(rawStatus)
-      ? 'banned'
-      : rawStatus ?? (user.is_flagged ? 'review' : 'active')
-  const reviews = user.reviews ?? user.ratings ?? []
-  const noShows = user.noShows ?? user.no_shows ?? user.no_show_records ?? []
-  const warnings = ai.warnings ?? ai.ai_reasons ?? ai.reasons ?? user.ai_reasons ?? []
+  const raw = String(user.status ?? '').toLowerCase()
+  const acc = String(user.account_status ?? '').toLowerCase()
+  const status = BANNED.includes(raw) || BANNED.includes(acc)
+    ? 'banned'
+    : REVIEW.includes(raw) || REVIEW.includes(acc) || ai.is_flagged === true || ai.is_flagged === 1
+      ? 'review'
+      : acc === 'verified' || user.id_verification_status === 'verified'
+        ? 'verified'
+        : 'active'
+  const reviews = payload?.ratings_and_comments ?? []
+  const noShows = payload?.no_show_records ?? []
+  const warnings = ai.ai_reasons ?? []
+  const blood = user.blood_group ?? user.blood_type ?? '—'
   return {
-    ...user,
-    id: user.id ?? user.user_id,
+    id: user.id,
     name,
-    email: user.email ?? profile.email ?? '—',
-    phone: user.phone ?? profile.phone ?? '—',
-    city: user.city ?? user.governorate ?? profile.city ?? '—',
-    joinedAt: user.joinedAt ?? user.joined_at ?? user.created_at ?? '—',
-    nationalId: user.nationalId ?? user.national_id ?? profile.national_id ?? '—',
-    bloodType: user.bloodType ?? user.blood_type ?? user.blood_group ?? profile.blood_type ?? '—',
-    risk,
-    trust,
+    email: user.email ?? '—',
+    phone: user.phone ?? '—',
+    city: user.city ?? user.address ?? '—',
+    joinedAt: user.joined_at ?? user.created_at ?? '—',
+    nationalId: String(user.national_id ?? docs.national_id ?? ''),
+    bloodType: String(typeof blood === 'object' && blood ? blood.name ?? '—' : blood),
+    risk: toNum(ai.risk_score ?? user.risk_score),
+    trust: toNum(ai.trust_score ?? user.trust_score),
     status,
-    avatarColor: user.avatarColor ?? ({ review: '#FF6900', verified: '#00A63E', active: '#2B7FFF', banned: '#82181A' }[status] ?? '#2B7FFF'),
+    avatarColor: { review: '#FF6900', verified: '#00A63E', active: '#2B7FFF', banned: '#82181A' }[status] ?? '#2B7FFF',
     stats: {
-      donations: stats.donations ?? stats.donation_count ?? stats.donations_count ?? 0,
-      noShows: stats.noShows ?? stats.no_shows ?? stats.no_show_count ?? noShows.length,
+      donations: toNum(stats.total_donations),
+      noShows: toNum(stats.total_no_shows ?? noShows.length),
     },
     ai: {
-      warnings: Array.isArray(warnings) ? warnings : [warnings],
-      recommendation: ai.recommendation ?? ai.ai_recommendation ?? user.ai_recommendation ?? null,
+      warnings: (Array.isArray(warnings) ? warnings : [warnings]).map((w) => (typeof w === 'string' ? w : w?.reason ?? w?.message ?? JSON.stringify(w))),
+      recommendation: ai.ai_report ?? ai.recommendation ?? null,
     },
     kyc: {
-      front: documents.front ?? documents.front_id ?? documents.front_id_url ?? documents.front_image
-        ?? user.front_id_url ?? user.national_id_front_url ?? null,
-      back: documents.back ?? documents.back_id ?? documents.back_id_url ?? documents.back_image
-        ?? user.back_id_url ?? user.national_id_back_url ?? null,
+      front: fileUrl(docs.front_image ?? docs.front),
+      back: fileUrl(docs.back_image ?? docs.back),
     },
-    reviews: Array.isArray(reviews) ? reviews.map((review, index) => ({
-      id: review.id ?? review.rating_id ?? index,
-      author: review.author ?? review.reviewer_name ?? review.user_name ?? '—',
-      date: review.date ?? review.created_at ?? '—',
-      rating: Number(review.rating ?? review.score ?? 0),
-      comment: review.comment ?? review.review ?? review.content ?? '',
+    reviews: Array.isArray(reviews) ? reviews.map((r, i) => ({
+      id: r.id ?? i,
+      author: r.author ?? r.rater?.name ?? r.reviewer?.name ?? r.reviewer_name ?? r.user_name ?? '—',
+      date: String(r.date ?? r.created_at ?? '—').slice(0, 10),
+      rating: Number(r.rating ?? r.score ?? 0),
+      comment: r.comment ?? r.review ?? '',
     })) : [],
-    noShows: Array.isArray(noShows) ? noShows.map((item, index) => ({
-      id: item.id ?? item.request_id ?? index,
-      date: item.date ?? item.created_at ?? '—',
-      hospital: item.hospital ?? item.hospital_name ?? '—',
-      bloodType: item.bloodType ?? item.blood_type ?? item.blood_group ?? '—',
-      patient: item.patient ?? item.patient_name ?? '—',
+    noShows: Array.isArray(noShows) ? noShows.map((n, i) => ({
+      id: n.id ?? n.request_id ?? i,
+      date: String(n.date ?? n.created_at ?? '—').slice(0, 10),
+      hospital: n.hospital ?? n.hospital_name ?? n.request?.hospital_name ?? '—',
+      bloodType: String(n.bloodType ?? n.blood_type ?? n.blood_group?.name ?? n.blood_group ?? n.request?.blood_group ?? '—'),
+      patient: n.patient ?? n.patient_name ?? n.request?.patient_name ?? '—',
     })) : [],
   }
 }
@@ -437,29 +448,65 @@ function NoShows({ items }) {
   )
 }
 
+// بيحمّل الصورة. السيرفر بيرجّع الرابط بـ http وngrok بيحوّله لـ https (والتحويل بيكسر طلب CORS)، فبنستخدم https مباشرة.
+// 1) fetch بهيدر ngrok (بيتخطى صفحة التحذير)  2) لو CORS منع، بنعرض الرابط مباشرة في <img>
+function useSecureImage(src) {
+  const [state, setState] = useState({ url: null, loading: !!src, failed: false })
+  useEffect(() => {
+    if (!src) {
+      setState({ url: null, loading: false, failed: false })
+      return undefined
+    }
+    let alive = true
+    let objectUrl = null
+    setState({ url: null, loading: true, failed: false })
+    const safe = src.replace(/^http:\/\/(?!localhost|127\.0\.0\.1)/i, 'https://')
+    fetch(safe, { headers: { 'ngrok-skip-browser-warning': 'true' } })
+      .then(async (res) => {
+        const type = res.headers.get('content-type') || ''
+        if (!res.ok || !type.startsWith('image/')) throw new Error(`bad image ${res.status} ${type}`)
+        return res.blob()
+      })
+      .then((blob) => {
+        objectUrl = URL.createObjectURL(blob)
+        if (alive) setState({ url: objectUrl, loading: false, failed: false })
+      })
+      .catch((e) => {
+        console.warn('[Qatrah] fetch للصورة فشل، هجرّب الرابط مباشرة:', safe, e.message)
+        if (alive) setState({ url: safe, loading: false, failed: false })
+      })
+    return () => {
+      alive = false
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [src])
+  return [state, (failed) => setState((s) => ({ ...s, url: failed ? null : s.url, failed }))]
+}
+
 // صورة بطاقة واحدة (الرابط بييجي من الـ API). الضغط عليها بيفتحها بحجم كبير
 function IdImage({ label, src, onOpen }) {
+  const [{ url, loading, failed }, setFailed] = useSecureImage(src)
   return (
     <div className="min-w-0">
       <div className="mb-[12px] flex items-center gap-2 text-sm" style={{ color: '#364153' }}>
         <Icon name="shield" size={18} />
         <span>{label}</span>
       </div>
-      {src ? (
+      {url ? (
         <button
           type="button"
           className="qt-id-link"
-          onClick={() => onOpen({ src, label })}
+          onClick={() => onOpen({ src: url, label })}
           aria-label={`عرض ${label} بحجم كبير`}
         >
-          <img src={src} alt={label} className="qt-id-img" />
+          <img src={url} alt={label} className="qt-id-img" onError={() => setFailed(true)} />
         </button>
       ) : (
         <div
           className="qt-id-img flex items-center justify-center text-sm text-slate-400"
           style={{ background: '#F9FAFB', border: '1px dashed #E5E7EB' }}
         >
-          لم يتم رفع الصورة
+          {loading ? 'جاري تحميل الصورة...' : failed ? 'تعذر تحميل الصورة' : 'لم يتم رفع الصورة'}
         </div>
       )}
     </div>

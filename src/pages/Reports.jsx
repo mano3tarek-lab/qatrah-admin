@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Layout, { Icon, RED } from '../components/Layout'
-import ConfirmDialog from '../components/ConfirmDialog'
+import ConfirmDialog from '../components/Confirmdialog'
 import Toast from '../components/Toast'
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://patchier-reece-ungnarled.ngrok-free.dev')
@@ -26,8 +26,12 @@ async function reportRequest(path, method = 'GET') {
 
 async function getReports() {
   const data = await reportRequest('/admin/reports?status=pending&page=1')
-  const list = Array.isArray(data) ? data : data?.reports ?? data?.items
-  if (!Array.isArray(list)) throw new Error('صيغة قائمة البلاغات غير متوقعة من الخادم')
+  // الرد المقسّم لصفحات (Laravel paginate) بيحط القائمة في data.data
+  const list = Array.isArray(data) ? data : data?.data ?? data?.reports ?? data?.items
+  if (!Array.isArray(list)) {
+    console.warn('[Qatrah] رد reports غير متوقع:', data)
+    throw new Error('صيغة قائمة البلاغات غير متوقعة من الخادم')
+  }
   return list.map((report) => {
     const reporter = report.reporter
     const reportedUser = report.reported_user ?? report.reportedUser
@@ -43,7 +47,7 @@ async function getReports() {
       reportedUserId: report.reportedUserId ?? report.reported_user_id ?? reportedUser.id ?? reportedUser.user_id,
       reason: report.reason ?? report.report_reason ?? report.reason_label ?? '—',
       details: report.details ?? report.description ?? report.message ?? '—',
-      date: report.date ?? report.created_at ?? '—',
+      date: String(report.date ?? report.created_at ?? '—').slice(0, 10),
       status: report.status ?? 'pending',
     }
   })

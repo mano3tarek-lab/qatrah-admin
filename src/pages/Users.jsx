@@ -8,53 +8,77 @@ const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://patchier-reece-un
   .replace(/\/+$/, '')
 const API_URL = API_BASE_URL.endsWith('/api') ? API_BASE_URL : `${API_BASE_URL}/api`
 
-async function getUsers() {
+const authHeaders = () => {
   const token = localStorage.getItem('token') || sessionStorage.getItem('token')
-  const response = await fetch(`${API_URL}/admin/users?page=1`, {
-    headers: {
-      Accept: 'application/json',
-      'ngrok-skip-browser-warning': 'true',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-  })
+  return {
+    Accept: 'application/json',
+    'ngrok-skip-browser-warning': 'true',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  }
+}
+
+const BANNED = ['banned', 'auto_banned', 'blocked']
+const REVIEW = ['under_review', 'pending_review', 'flagged', 'needs_review', 'review']
+
+// الحالة من status أو account_status أو id_verification_status
+function resolveStatus(u) {
+  const raw = String(u.status ?? '').toLowerCase()
+  const acc = String(u.account_status ?? '').toLowerCase()
+  if (BANNED.includes(raw) || BANNED.includes(acc)) return 'banned'
+  if (REVIEW.includes(raw) || REVIEW.includes(acc) || u.is_flagged === true || u.is_flagged === 1) return 'review'
+  if (acc === 'verified' || raw === 'verified' || u.id_verification_status === 'verified') return 'verified'
+  return 'active'
+}
+
+const num = (v) => {
+  const n = Number(v)
+  return Number.isFinite(n) ? Math.round(n) : 0
+}
+
+async function fetchUsersPage(page) {
+  const response = await fetch(`${API_URL}/admin/users?page=${page}`, { headers: authHeaders() })
   const result = await response.json().catch(() => null)
   if (!response.ok) throw new Error(result?.message || 'تعذر تحميل المستخدمين')
-
+  // الرد الحقيقي: { status, current_page, last_page?, data: [...] }
   let data = result?.data ?? result
+  let meta = result
   if (data && !Array.isArray(data)) {
-    data = data.users ?? data.items ?? data.data
+    meta = data
+    data = data.data ?? data.users ?? data.items
   }
   if (!Array.isArray(data)) throw new Error('صيغة قائمة المستخدمين غير متوقعة من الخادم')
+  return { list: data, lastPage: Number(meta?.last_page ?? result?.last_page ?? 1) || 1 }
+}
 
-  return data.map((user) => {
+async function getUsers() {
+  const first = await fetchUsersPage(1)
+  let all = first.list
+  // باقي الصفحات (لو فيه أكتر من 20 مستخدم)
+  for (let p = 2; p <= Math.min(first.lastPage, 50); p += 1) {
+    all = all.concat((await fetchUsersPage(p)).list)
+  }
+
+  return all.map((user) => {
     const profile = user.profile ?? {}
     const name = user.name ?? user.full_name ?? profile.name ?? profile.full_name
     const id = user.id ?? user.user_id
     if (!name || id === undefined) throw new Error('بيانات مستخدم غير مكتملة من الخادم')
-    const rawStatus = user.status ?? user.account_status
-    const status = ['under_review', 'pending_review', 'flagged', 'needs_review'].includes(rawStatus)
-      ? 'review'
-      : ['auto_banned', 'blocked'].includes(rawStatus)
-        ? 'banned'
-        : rawStatus ?? (user.is_flagged ? 'review' : 'active')
+    const status = resolveStatus(user)
     const colors = { review: '#FF6900', verified: '#00A63E', active: '#2B7FFF', banned: '#82181A' }
-    const risk = Number(user.risk ?? user.risk_score)
-    const trust = Number(user.trust ?? user.trust_score ?? user.trust_points)
-    if (!Number.isFinite(risk) || !Number.isFinite(trust)) {
-      throw new Error(`بيانات تقييم المستخدم ${name} غير مكتملة من الخادم`)
-    }
+    const blood = user.bloodType ?? user.blood_type ?? user.blood_group ?? profile.blood_type ?? '—'
     return {
       ...user,
       id,
       name,
-      city: user.city ?? user.governorate ?? user.city_name ?? profile.city ?? '—',
-      joinedAt: user.joinedAt ?? user.joined_at ?? user.created_at ?? '—',
-      nationalId: user.nationalId ?? user.national_id ?? profile.national_id ?? '—',
-      bloodType: user.bloodType ?? user.blood_type ?? user.blood_group ?? profile.blood_type ?? '—',
-      risk,
-      trust,
+      city: String(user.city ?? user.governorate ?? user.city_name ?? user.address ?? profile.city ?? '—'),
+      joinedAt: String(user.joinedAt ?? user.joined_at ?? user.created_at ?? '—').slice(0, 10),
+      nationalId: String(user.nationalId ?? user.national_id ?? profile.national_id ?? '—'),
+      bloodType: String(typeof blood === 'object' && blood ? blood.name ?? '—' : blood),
+      // لو السيرفر مابعتش المؤشرات في القائمة بنعرض 0 بدل ما الصفحة تقع
+      risk: num(user.risk ?? user.risk_score ?? user.ai_risk_score),
+      trust: num(user.trust ?? user.trust_score ?? user.trust_points),
       status,
-      avatarColor: user.avatarColor ?? colors[status] ?? '#2B7FFF',
+      avatarColor: colors[status] ?? '#2B7FFF',
     }
   })
 }

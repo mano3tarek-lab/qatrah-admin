@@ -18,8 +18,14 @@ async function getDeletedAccounts() {
   const result = await response.json().catch(() => null)
   if (!response.ok) throw new Error(result?.message || 'تعذر تحميل الحسابات المحذوفة')
   const data = result?.data ?? result
-  const list = Array.isArray(data) ? data : data?.users ?? data?.items
-  if (!Array.isArray(list)) throw new Error('صيغة الحسابات المحذوفة غير متوقعة من الخادم')
+  // الرد المقسّم لصفحات (Laravel paginate) بيحط القائمة في data.data
+  const list = Array.isArray(data)
+    ? data
+    : data?.data ?? data?.accounts ?? data?.deleted_accounts ?? data?.users ?? data?.items
+  if (!Array.isArray(list)) {
+    console.warn('[Qatrah] رد deleted-accounts غير متوقع:', result)
+    throw new Error('صيغة الحسابات المحذوفة غير متوقعة من الخادم')
+  }
   return list.map((account) => {
     const user = account.user ?? account
     return {
@@ -27,7 +33,7 @@ async function getDeletedAccounts() {
       id: account.id ?? account.user_id ?? user.id ?? user.user_id,
       name: account.name ?? account.full_name ?? user.name ?? user.full_name ?? '—',
       email: account.email ?? user.email ?? '—',
-      deletedAt: account.deletedAt ?? account.deleted_at ?? '—',
+      deletedAt: String(account.deletedAt ?? account.deleted_at ?? '—').slice(0, 10),
       reason: account.reason ?? account.deletion_reason ?? '—',
     }
   })

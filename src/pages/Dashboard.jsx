@@ -34,8 +34,11 @@ function numberValue(source, keys, label) {
 
 function getRecords(payload, label) {
   const data = payload?.data ?? payload
-  const list = Array.isArray(data) ? data : data?.alerts ?? data?.items
-  if (!Array.isArray(list)) throw new Error(`صيغة قائمة ${label} غير متوقعة من الخادم`)
+  const list = Array.isArray(data) ? data : data?.data ?? data?.alerts ?? data?.users ?? data?.items
+  if (!Array.isArray(list)) {
+    console.warn(`[Qatrah] رد ${label} غير متوقع:`, payload)
+    throw new Error(`صيغة قائمة ${label} غير متوقعة من الخادم`)
+  }
   return list
 }
 
@@ -44,10 +47,11 @@ async function getDashboardData() {
     getApi('/admin/dashboard/stats'),
     getApi('/admin/dashboard/urgent-alerts'),
   ])
-  const stats = summary?.stats ?? summary
+  // الرد الحقيقي: { summary: {...}, account_statuses: {...} }
+  const stats = summary?.summary ?? summary?.stats ?? summary
   const cards = [
     { key: 'totalUsers', title: 'إجمالي المستخدمون', hint: 'اجمالي الحسابات المسجلة', tone: 'green', icon: 'users', fields: ['total_users', 'totalUsers', 'users_count', 'users_total', 'total_accounts'] },
-    { key: 'activeEmergencies', title: 'الاستغاثات النشطة', hint: 'للمستخدمين النشطين حالياً', tone: 'red', icon: 'drop', fields: ['active_emergencies', 'active_blood_requests', 'active_requests', 'activeBloodRequests', 'activeEmergencies'] },
+    { key: 'activeEmergencies', title: 'الاستغاثات النشطة', hint: 'للمستخدمين النشطين حالياً', tone: 'red', icon: 'drop', fields: ['active_distress_calls', 'active_emergencies', 'active_blood_requests', 'active_requests', 'activeBloodRequests', 'activeEmergencies'] },
     { key: 'newReports', title: 'البلاغات الجديدة', hint: 'بلاغات تحتاج إلى مراجعة', tone: 'amber', icon: 'alert', fields: ['new_reports', 'pending_reports', 'pending_reports_count', 'newReports'] },
     { key: 'bannedAccounts', title: 'الحسابات المحظورة', hint: 'إجمالي الحسابات المحظورة', tone: 'maroon', icon: 'ban', fields: ['banned_accounts', 'banned_users', 'banned_count', 'bannedAccounts'] },
   ].map((card) => ({
@@ -72,7 +76,8 @@ async function getDashboardData() {
     }
   })
 
-  const rawDistribution = summary?.distribution
+  const rawDistribution = summary?.account_statuses
+    ?? summary?.distribution
     ?? summary?.user_status_breakdown
     ?? summary?.user_status_counts
     ?? summary?.account_status_counts
