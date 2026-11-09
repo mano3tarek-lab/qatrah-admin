@@ -41,6 +41,7 @@ async function getShell() {
       { key: 'deleted', label: 'الحسابات المحذوفة', icon: 'ban', badge: null, path: '/deleted' },
       { key: 'notifications', label: 'الإشعارات', icon: 'bell', badge: null, path: '/notifications' },
       { key: 'admins', label: 'إدارة المشرفين', icon: 'shield', badge: null, path: '/admins' },
+      { key: 'badges', label: 'إضافة بادج', icon: 'award', badge: null, path: '/badges' },
     ],
   }
 }
@@ -128,6 +129,12 @@ const ICONS = {
     <>
       <rect x="3" y="4" width="18" height="12" rx="2" />
       <path d="M12 16v4M8 20h8" />
+    </>
+  ),
+  award: (
+    <>
+      <circle cx="12" cy="9" r="6" />
+      <path d="M8.5 14.2L7 22l5-3 5 3-1.5-7.8" />
     </>
   ),
   plus: <path d="M12 5v14M5 12h14" />,

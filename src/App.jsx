@@ -8,6 +8,7 @@ import DeletedAccounts from './pages/Deletedaccounts'
 import Notifications from './pages/Notifications'
 import Profile from './pages/Profile'
 import Admins from './pages/Admins'
+import AddBadge from './pages/Addbadge'
 import ForgotPassword from './pages/Forgotpassword'
 
 export default function App() {
@@ -24,6 +25,7 @@ export default function App() {
         <Route path="/notifications" element={<Notifications />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/admins" element={<Admins />} />
+        <Route path="/badges" element={<AddBadge />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </HashRouter>
