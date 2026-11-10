@@ -326,9 +326,6 @@ export default function ManageBadges() {
           <div className="text-lg font-bold" style={{ color: '#101828' }}>
             إضافة بادج جديد
           </div>
-          <div className="mt-1 text-[13px]" style={{ color: '#99A1AF' }}>
-            البادج بيتمنح للمستخدم أوتوماتيك لما يوصل لعدد النقاط المحدد.
-          </div>
         </div>
 
         <div className="qt-bdg-grid p-6">
@@ -463,9 +460,6 @@ export default function ManageBadges() {
           <div>
             <div className="text-lg font-bold" style={{ color: '#101828' }}>
               البادجات الحالية
-            </div>
-            <div className="mt-1 text-[13px]" style={{ color: '#99A1AF' }}>
-              اختار بادج واضغط حذف لو عايز تشيله.
             </div>
           </div>
           {badges && (

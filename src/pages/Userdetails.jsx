@@ -68,7 +68,7 @@ function normalizeUserDetails(payload) {
     email: user.email ?? '—',
     phone: user.phone ?? '—',
     city: user.city ?? user.address ?? '—',
-    joinedAt: user.joined_at ?? user.created_at ?? '—',
+    joinedAt: String(user.joined_at ?? user.created_at ?? '—').slice(0, 10),
     nationalId: String(user.national_id ?? docs.national_id ?? ''),
     bloodType: String(typeof blood === 'object' && blood ? blood.name ?? '—' : blood),
     risk: toNum(ai.risk_score ?? user.risk_score),
@@ -448,44 +448,63 @@ function NoShows({ items }) {
   )
 }
 
-// بيحمّل الصورة. السيرفر بيرجّع الرابط بـ http وngrok بيحوّله لـ https (والتحويل بيكسر طلب CORS)، فبنستخدم https مباشرة.
-// 1) fetch بهيدر ngrok (بيتخطى صفحة التحذير)  2) لو CORS منع، بنعرض الرابط مباشرة في <img>
+// بيحمّل صورة الهوية بـ fetch ومعاه التوكن (الرابط ممكن يكون endpoint محمي)، وبهيدر ngrok لتخطي صفحة التحذير.
+// لو الطلب اتحجب بـ CORS (فشل شبكة) بنجرّب الرابط مباشرة في <img>. لو السيرفر رد بخطأ بنعرض رسالته.
 function useSecureImage(src) {
-  const [state, setState] = useState({ url: null, loading: !!src, failed: false })
+  const [state, setState] = useState({ url: null, loading: !!src, error: '' })
   useEffect(() => {
     if (!src) {
-      setState({ url: null, loading: false, failed: false })
+      setState({ url: null, loading: false, error: '' })
       return undefined
     }
     let alive = true
     let objectUrl = null
-    setState({ url: null, loading: true, failed: false })
+    setState({ url: null, loading: true, error: '' })
+    const token = localStorage.getItem('token') || sessionStorage.getItem('token')
     const safe = src.replace(/^http:\/\/(?!localhost|127\.0\.0\.1)/i, 'https://')
-    fetch(safe, { headers: { 'ngrok-skip-browser-warning': 'true' } })
+    fetch(safe, {
+      headers: {
+        Accept: 'image/*',
+        'ngrok-skip-browser-warning': 'true',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    })
       .then(async (res) => {
         const type = res.headers.get('content-type') || ''
-        if (!res.ok || !type.startsWith('image/')) throw new Error(`bad image ${res.status} ${type}`)
+        if (!res.ok || !type.startsWith('image/')) {
+          const body = await res.json().catch(() => null)
+          console.warn('[Qatrah] تعذر تحميل صورة الهوية:', safe, res.status, type, body)
+          const err = new Error(body?.message || `تعذر تحميل الصورة (${res.status})`)
+          err.fromServer = true
+          throw err
+        }
         return res.blob()
       })
       .then((blob) => {
         objectUrl = URL.createObjectURL(blob)
-        if (alive) setState({ url: objectUrl, loading: false, failed: false })
+        if (alive) setState({ url: objectUrl, loading: false, error: '' })
       })
       .catch((e) => {
-        console.warn('[Qatrah] fetch للصورة فشل، هجرّب الرابط مباشرة:', safe, e.message)
-        if (alive) setState({ url: safe, loading: false, failed: false })
+        if (!alive) return
+        if (e.fromServer) {
+          setState({ url: null, loading: false, error: e.message })
+        } else {
+          // فشل شبكة/CORS: نجرّب الرابط مباشرة
+          console.warn('[Qatrah] fetch للصورة فشل، هجرّب الرابط مباشرة:', safe)
+          setState({ url: safe, loading: false, error: '' })
+        }
       })
     return () => {
       alive = false
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
   }, [src])
-  return [state, (failed) => setState((s) => ({ ...s, url: failed ? null : s.url, failed }))]
+  return [state, (error) => setState((s) => ({ ...s, url: error ? null : s.url, error: error || '' }))]
 }
 
 // صورة بطاقة واحدة (الرابط بييجي من الـ API). الضغط عليها بيفتحها بحجم كبير
 function IdImage({ label, src, onOpen }) {
-  const [{ url, loading, failed }, setFailed] = useSecureImage(src)
+  const [{ url, loading, error }, setError] = useSecureImage(src)
   return (
     <div className="min-w-0">
       <div className="mb-[12px] flex items-center gap-2 text-sm" style={{ color: '#364153' }}>
@@ -499,14 +518,14 @@ function IdImage({ label, src, onOpen }) {
           onClick={() => onOpen({ src: url, label })}
           aria-label={`عرض ${label} بحجم كبير`}
         >
-          <img src={url} alt={label} className="qt-id-img" onError={() => setFailed(true)} />
+          <img src={url} alt={label} className="qt-id-img" onError={() => setError('تعذر تحميل الصورة')} />
         </button>
       ) : (
         <div
           className="qt-id-img flex items-center justify-center text-sm text-slate-400"
           style={{ background: '#F9FAFB', border: '1px dashed #E5E7EB' }}
         >
-          {loading ? 'جاري تحميل الصورة...' : failed ? 'تعذر تحميل الصورة' : 'لم يتم رفع الصورة'}
+          {loading ? 'جاري تحميل الصورة...' : error ? error : 'لم يتم رفع الصورة'}
         </div>
       )}
     </div>

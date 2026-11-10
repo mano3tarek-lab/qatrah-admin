@@ -100,11 +100,11 @@ const DIALOGS = {
 
 const COLUMNS = [
   { label: 'المُبلِّغ', width: '14%' },
-  { label: 'المُبلَّغ عنه', width: '15%' },
-  { label: 'التفاصيل', width: '23%' },
+  { label: 'المُبلَّغ عنه', width: '14%' },
+  { label: 'التفاصيل', width: undefined }, // بتاخد كل المساحة المتبقية
   { label: 'التاريخ', width: '11%' },
-  { label: 'الحالة', width: '10%' },
-  { label: 'إجراءات', width: '27%' },
+  { label: 'الحالة', width: '9%' },
+  { label: 'إجراءات', width: '300px' },
 ]
 
 /* ---------- عناصر صغيرة ---------- */
@@ -132,7 +132,8 @@ function StatusPill({ status }) {
 
 /* ---------- عرض صورة الإثبات ---------- */
 function ProofModal({ report, onClose }) {
-  const [failed, setFailed] = useState(false)
+  const [state, setState] = useState({ url: null, loading: true, error: '' })
+
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') onClose()
@@ -140,6 +141,40 @@ function ProofModal({ report, onClose }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+
+  // رابط الإثبات (/api/admin/reports/{id}/proof) محمي بالتوكن، فبنحمّله بـ fetch ونعرضه كـ blob
+  useEffect(() => {
+    let alive = true
+    let objectUrl = null
+    const token = localStorage.getItem('token') || sessionStorage.getItem('token')
+    fetch(report.proofUrl, {
+      headers: {
+        Accept: 'image/*',
+        'ngrok-skip-browser-warning': 'true',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    })
+      .then(async (res) => {
+        const type = res.headers.get('content-type') || ''
+        if (!res.ok || !type.startsWith('image/')) {
+          const body = await res.json().catch(() => null)
+          console.warn('[Qatrah] تعذر تحميل صورة الإثبات:', report.proofUrl, res.status, type, body)
+          throw new Error(body?.message || `تعذر تحميل صورة الإثبات (${res.status})`)
+        }
+        return res.blob()
+      })
+      .then((blob) => {
+        objectUrl = URL.createObjectURL(blob)
+        if (alive) setState({ url: objectUrl, loading: false, error: '' })
+      })
+      .catch((e) => {
+        if (alive) setState({ url: null, loading: false, error: e.message || 'تعذر تحميل صورة الإثبات' })
+      })
+    return () => {
+      alive = false
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [report.proofUrl])
 
   return (
     <div
@@ -166,15 +201,14 @@ function ProofModal({ report, onClose }) {
           </button>
         </div>
         <div className="qt-proof-body">
-          {failed ? (
-            <div className="py-16 text-center text-sm text-slate-400">تعذر تحميل صورة الإثبات</div>
+          {state.loading ? (
+            <div className="py-16 text-center text-sm text-slate-400">جاري تحميل الصورة...</div>
+          ) : state.error ? (
+            <div className="py-16 text-center text-sm" style={{ color: RED }}>
+              {state.error}
+            </div>
           ) : (
-            <img
-              src={report.proofUrl}
-              alt="صورة الإثبات"
-              className="qt-proof-img"
-              onError={() => setFailed(true)}
-            />
+            <img src={state.url} alt="صورة الإثبات" className="qt-proof-img" />
           )}
         </div>
       </div>
@@ -221,7 +255,7 @@ function ReportRow({ report, onAction, onProof }) {
       </td>
 
       <td>
-        <div className="flex items-center gap-[8px]">
+        <div className="flex flex-nowrap items-center gap-[8px] whitespace-nowrap">
           {pending && (
             <>
               <button
@@ -323,7 +357,7 @@ export default function Reports() {
       <style>{`
         .qt-reports-table {
           width: 100%;
-          min-width: 960px;
+          min-width: 1060px;
           table-layout: fixed;
           border-collapse: collapse;
         }
