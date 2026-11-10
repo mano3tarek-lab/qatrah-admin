@@ -6,9 +6,18 @@ const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://patchier-reece-un
   .replace(/\/+$/, '')
 const API_URL = API_BASE_URL.endsWith('/api') ? API_BASE_URL : `${API_BASE_URL}/api`
 
-async function getDeletedAccounts() {
+const ROLE_LABELS = {
+  user: 'مستخدم',
+  admin: 'مشرف',
+  super_admin: 'مشرف عام',
+  donor: 'متبرع',
+  recipient: 'مستفيد',
+  patient: 'مريض',
+}
+
+async function fetchDeletedPage(page) {
   const token = localStorage.getItem('token') || sessionStorage.getItem('token')
-  const response = await fetch(`${API_URL}/admin/users/deleted-accounts?page=1`, {
+  const response = await fetch(`${API_URL}/admin/users/deleted-accounts?page=${page}`, {
     headers: {
       Accept: 'application/json',
       'ngrok-skip-browser-warning': 'true',
@@ -17,24 +26,35 @@ async function getDeletedAccounts() {
   })
   const result = await response.json().catch(() => null)
   if (!response.ok) throw new Error(result?.message || 'تعذر تحميل الحسابات المحذوفة')
-  const data = result?.data ?? result
   // الرد المقسّم لصفحات (Laravel paginate) بيحط القائمة في data.data
-  const list = Array.isArray(data)
-    ? data
-    : data?.data ?? data?.accounts ?? data?.deleted_accounts ?? data?.users ?? data?.items
+  const data = result?.data ?? result
+  const list = Array.isArray(data) ? data : data?.data ?? data?.accounts ?? data?.users ?? data?.items
   if (!Array.isArray(list)) {
     console.warn('[Qatrah] رد deleted-accounts غير متوقع:', result)
     throw new Error('صيغة الحسابات المحذوفة غير متوقعة من الخادم')
   }
-  return list.map((account) => {
-    const user = account.user ?? account
+  return { list, lastPage: Number(data?.last_page ?? result?.last_page ?? 1) || 1 }
+}
+
+async function getDeletedAccounts() {
+  const first = await fetchDeletedPage(1)
+  let all = first.list
+  for (let p = 2; p <= Math.min(first.lastPage, 50); p += 1) {
+    all = all.concat((await fetchDeletedPage(p)).list)
+  }
+  // الحقول: id, name, email, role, reason, deleted_at
+  return all.map((account, index) => {
+    const role = account.role ? String(account.role) : ''
     return {
       ...account,
-      id: account.id ?? account.user_id ?? user.id ?? user.user_id,
-      name: account.name ?? account.full_name ?? user.name ?? user.full_name ?? '—',
-      email: account.email ?? user.email ?? '—',
-      deletedAt: String(account.deletedAt ?? account.deleted_at ?? '—').slice(0, 10),
-      reason: account.reason ?? account.deletion_reason ?? '—',
+      id: account.id ?? index,
+      name: String(account.name ?? '—'),
+      email: String(account.email ?? '—'),
+      role,
+      roleLabel: role ? ROLE_LABELS[role.toLowerCase()] ?? role : '',
+      // 2026-11-09T21:03:50.000000Z -> 2026-11-09
+      deletedAt: String(account.deleted_at ?? '—').slice(0, 10),
+      reason: String(account.reason ?? '—'),
     }
   })
 }
@@ -67,7 +87,10 @@ export default function DeletedAccounts() {
     if (!q) return accounts
     return accounts.filter(
       (a) =>
-        a.name.includes(q) || a.email.toLowerCase().includes(q) || a.reason.includes(q),
+        a.name.includes(q) ||
+        a.email.toLowerCase().includes(q) ||
+        a.reason.includes(q) ||
+        a.roleLabel.includes(q),
     )
   }, [accounts, query])
 
@@ -97,6 +120,17 @@ export default function DeletedAccounts() {
         .qt-deleted-row { background: #FFFFFF; transition: background-color .2s ease; }
         .qt-deleted-row + .qt-deleted-row { border-top: 1px solid #F3F4F6; }
         .qt-deleted-row:hover { background: #FAFAFB; }
+        .qt-deleted-role {
+          display: inline-block;
+          padding: 2px 10px;
+          border-radius: 999px;
+          background: #F3F4F6;
+          border: 1px solid #E5E7EB;
+          color: #6A7282;
+          font-size: 11px;
+          font-weight: 600;
+          line-height: 1.6;
+        }
         .qt-deleted-name {
           font-size: 15px;
           color: #6A7282;
@@ -156,7 +190,10 @@ export default function DeletedAccounts() {
                           >
                             {a.name.trim()[0]}
                           </div>
-                          <span className="qt-deleted-name min-w-0 truncate">{a.name}</span>
+                          <div className="flex min-w-0 flex-col items-start gap-[4px]">
+                            <span className="qt-deleted-name max-w-full truncate">{a.name}</span>
+                            {a.roleLabel && <span className="qt-deleted-role">{a.roleLabel}</span>}
+                          </div>
                         </div>
                       </td>
                       <td>

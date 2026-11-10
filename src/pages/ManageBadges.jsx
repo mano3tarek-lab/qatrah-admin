@@ -1,6 +1,7 @@
 /* cspell:disable */
 import { useEffect, useRef, useState } from 'react'
 import Layout, { Icon, RED, DARK } from '../components/Layout'
+import ConfirmDialog from '../components/Confirmdialog'
 import Toast from '../components/Toast'
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://patchier-reece-ungnarled.ngrok-free.dev')
@@ -10,35 +11,87 @@ const API_URL = API_BASE_URL.endsWith('/api') ? API_BASE_URL : `${API_BASE_URL}/
 const MAX_SIZE = 2 * 1024 * 1024 // 2 MB
 const ALLOWED = ['image/png', 'image/jpeg', 'image/svg+xml']
 
-// POST /api/admin/dashboard/badges  (multipart/form-data: name, threshold, icone)
-async function createBadge({ name, threshold, icon }) {
+const FILE_ORIGIN = API_URL.replace(/\/api$/, '')
+
+const authHeaders = () => {
   const token = localStorage.getItem('token') || sessionStorage.getItem('token')
-  const body = new FormData()
-  body.append('name', name)
-  body.append('threshold', String(threshold))
-  body.append('icone', icon)
-  const response = await fetch(`${API_URL}/admin/dashboard/badges`, {
-    method: 'POST',
-    // مفيش Content-Type: المتصفح بيحدده لوحده مع boundary للملف
-    headers: {
-      Accept: 'application/json',
-      'ngrok-skip-browser-warning': 'true',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body,
+  return {
+    Accept: 'application/json',
+    'ngrok-skip-browser-warning': 'true',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  }
+}
+
+async function badgesRequest(path = '', method = 'GET', body) {
+  const response = await fetch(`${API_URL}/admin/dashboard/badges${path}`, {
+    method,
+    // مع FormData مفيش Content-Type: المتصفح بيحدده لوحده مع boundary للملف
+    headers: authHeaders(),
+    ...(body ? { body } : {}),
   })
   const result = await response.json().catch(() => null)
   if (!response.ok) {
     const errors = result?.errors ? Object.values(result.errors).flat().join(' ') : ''
-    throw new Error(errors || result?.message || 'تعذر إضافة البادج')
+    throw new Error(errors || result?.message || 'تعذر تنفيذ طلب البادجات')
   }
-  return result?.data ?? result
+  return result
+}
+
+// رابط الصورة: نسبي -> مطلق، و http -> https (ngrok بيحوّله وبيكسر الطلب)
+function imageUrl(v) {
+  if (!v || typeof v !== 'string') return null
+  const full = /^(https?:|data:|blob:)/i.test(v) ? v : `${FILE_ORIGIN}/${v.replace(/^\/+/, '')}`
+  return full.replace(/^http:\/\/(?!localhost|127\.0\.0\.1)/i, 'https://')
+}
+
+// GET /api/admin/dashboard/badges
+async function getBadges() {
+  const result = await badgesRequest()
+  const data = result?.data ?? result
+  const list = Array.isArray(data) ? data : data?.data ?? data?.badges ?? data?.items
+  if (!Array.isArray(list)) {
+    console.warn('[Qatrah] رد البادجات غير متوقع:', result)
+    throw new Error('صيغة قائمة البادجات غير متوقعة من الخادم')
+  }
+  return list
+    .map((badge, index) => ({
+      id: badge.id ?? badge.badge_id ?? index,
+      name: String(badge.name ?? badge.title ?? '—'),
+      threshold: Number(badge.threshold ?? badge.points ?? badge.required_points ?? 0),
+      icon: imageUrl(badge.icon ?? badge.icone ?? badge.icon_url ?? badge.image ?? badge.image_url),
+    }))
+    .sort((x, y) => x.threshold - y.threshold)
+}
+
+// POST /api/admin/dashboard/badges  (multipart/form-data: name, threshold, icon)
+async function createBadge({ name, threshold, icon }) {
+  const body = new FormData()
+  body.append('name', name)
+  body.append('threshold', String(threshold))
+  body.append('icon', icon)
+  return badgesRequest('', 'POST', body)
+}
+
+// DELETE /api/admin/dashboard/badges/{id}
+const deleteBadge = (id) => badgesRequest(`/${encodeURIComponent(id)}`, 'DELETE')
+
+// صورة البادج، ولو فشلت بنعرض أيقونة بديلة
+function BadgeImage({ src, alt }) {
+  const [failed, setFailed] = useState(false)
+  if (!src || failed) {
+    return (
+      <div className="qt-bdg-img flex items-center justify-center" style={{ color: '#99A1AF' }}>
+        <Icon name="award" size={30} />
+      </div>
+    )
+  }
+  return <img src={src} alt={alt} className="qt-bdg-img" onError={() => setFailed(true)} />
 }
 
 const formatSize = (bytes) =>
   bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
 
-export default function AddBadge() {
+export default function ManageBadges() {
   const [query, setQuery] = useState('')
   const [name, setName] = useState('')
   const [threshold, setThreshold] = useState('')
@@ -49,6 +102,27 @@ export default function AddBadge() {
   const [toast, setToast] = useState(null)
   const [dragging, setDragging] = useState(false)
   const fileRef = useRef(null)
+  const [badges, setBadges] = useState(null)
+  const [listError, setListError] = useState('')
+  const [toDelete, setToDelete] = useState(null) // البادج المطلوب حذفه
+  const [deleting, setDeleting] = useState(false)
+
+  const loadBadges = () => {
+    setListError('')
+    return getBadges()
+      .then(setBadges)
+      .catch((e) => setListError(e.message))
+  }
+
+  useEffect(() => {
+    let alive = true
+    getBadges()
+      .then((d) => alive && setBadges(d))
+      .catch((e) => alive && setListError(e.message))
+    return () => {
+      alive = false
+    }
+  }, [])
 
   useEffect(() => {
     if (!toast) return undefined
@@ -101,6 +175,21 @@ export default function AddBadge() {
     if (fileRef.current) fileRef.current.value = ''
   }
 
+  const confirmDelete = async () => {
+    if (!toDelete || deleting) return
+    setDeleting(true)
+    try {
+      await deleteBadge(toDelete.id)
+      setBadges((list) => (list ?? []).filter((b) => b.id !== toDelete.id))
+      setToast({ text: `تم حذف البادج "${toDelete.name}"` })
+      setToDelete(null)
+    } catch (err) {
+      setToast({ text: err.message, error: true })
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   const submit = async (e) => {
     e.preventDefault()
     if (busy || !validate()) return
@@ -109,6 +198,7 @@ export default function AddBadge() {
       await createBadge({ name: name.trim(), threshold: Number(threshold), icon })
       setToast({ text: 'تمت إضافة البادج بنجاح' })
       reset()
+      loadBadges()
     } catch (err) {
       setToast({ text: err.message, error: true })
     } finally {
@@ -117,7 +207,7 @@ export default function AddBadge() {
   }
 
   return (
-    <Layout title="إضافة بادج" query={query} onQuery={setQuery}>
+    <Layout title="إدارة البادجات" query={query} onQuery={setQuery}>
       <style>{`
         .qt-bdg-input {
           width: 100%;
@@ -180,6 +270,50 @@ export default function AddBadge() {
           align-items: start;
         }
         @media (max-width: 767px) { .qt-bdg-grid { grid-template-columns: 1fr; } }
+
+        .qt-bdg-list {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+          gap: 16px;
+        }
+        .qt-bdg-item {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 10px;
+          padding: 18px 14px 14px;
+          border: 1px solid #F3F4F6;
+          border-radius: 16px;
+          background: #FFFFFF;
+          box-shadow: 0 1px 2px rgba(16, 24, 40, .05);
+          transition: box-shadow .2s ease, border-color .2s ease;
+        }
+        .qt-bdg-item:hover { border-color: #FECACA; box-shadow: 0 8px 20px rgba(16, 24, 40, .08); }
+        .qt-bdg-img {
+          width: 72px;
+          height: 72px;
+          object-fit: contain;
+          border-radius: 14px;
+          background: #F9FAFB;
+        }
+        .qt-bdg-del {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          height: 34px;
+          padding: 0 14px;
+          border: 1px solid #FFC9C9;
+          border-radius: 10px;
+          background: #FEF2F2;
+          color: #C10007;
+          font-size: 13px;
+          cursor: pointer;
+          transition: background-color .15s ease, color .15s ease, transform .1s ease;
+        }
+        .qt-bdg-del:hover:not(:disabled) { background: ${RED}; border-color: ${RED}; color: #FFFFFF; }
+        .qt-bdg-del:active:not(:disabled) { transform: scale(0.96); }
+        .qt-bdg-del:disabled { opacity: .6; cursor: default; }
+        .qt-bdg-del:focus-visible { outline: 2px solid ${DARK}; outline-offset: 2px; }
       `}</style>
 
       <form
@@ -319,6 +453,85 @@ export default function AddBadge() {
           </button>
         </div>
       </form>
+
+      {/* قائمة البادجات الموجودة + الحذف */}
+      <section
+        className="mx-auto mt-6 w-full overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm"
+        style={{ maxWidth: 820 }}
+      >
+        <div className="flex items-center justify-between px-6 pt-6 pb-2">
+          <div>
+            <div className="text-lg font-bold" style={{ color: '#101828' }}>
+              البادجات الحالية
+            </div>
+            <div className="mt-1 text-[13px]" style={{ color: '#99A1AF' }}>
+              اختار بادج واضغط حذف لو عايز تشيله.
+            </div>
+          </div>
+          {badges && (
+            <span
+              className="whitespace-nowrap text-xs"
+              style={{ padding: '4px 12px', borderRadius: 999, background: '#F3F4F6', color: '#4A5565' }}
+            >
+              {badges.length} بادج
+            </span>
+          )}
+        </div>
+
+        <div className="p-6">
+          {listError ? (
+            <div className="py-10 text-center">
+              <div className="mb-3 text-sm" style={{ color: RED }}>
+                {listError}
+              </div>
+              <button type="button" className="qt-bdg-del" onClick={loadBadges}>
+                إعادة المحاولة
+              </button>
+            </div>
+          ) : !badges ? (
+            <div className="py-10 text-center text-sm text-slate-400">جاري التحميل...</div>
+          ) : badges.length === 0 ? (
+            <div className="py-10 text-center text-sm text-slate-400">لا توجد بادجات حتى الآن</div>
+          ) : (
+            <div className="qt-bdg-list">
+              {badges.map((b) => (
+                <div key={b.id} className="qt-bdg-item">
+                  <BadgeImage src={b.icon} alt={b.name} />
+                  <div className="w-full truncate text-center text-[15px] font-semibold" style={{ color: '#101828' }}>
+                    {b.name}
+                  </div>
+                  <div className="text-xs" style={{ color: '#6A7282' }}>
+                    <span dir="ltr">{b.threshold}</span> نقطة
+                  </div>
+                  <button
+                    type="button"
+                    className="qt-bdg-del"
+                    disabled={deleting}
+                    onClick={() => setToDelete(b)}
+                  >
+                    <Icon name="trash" size={15} />
+                    <span>حذف</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {toDelete && (
+        <ConfirmDialog
+          icon="trash"
+          color={RED}
+          soft="#FFE2E2"
+          title="حذف البادج"
+          text={`هل أنت متأكد من حذف بادج "${toDelete.name}"؟ لا يمكن التراجع عن الحذف.`}
+          confirmLabel="تأكيد الحذف"
+          busy={deleting}
+          onConfirm={confirmDelete}
+          onClose={() => !deleting && setToDelete(null)}
+        />
+      )}
 
       <Toast toast={toast} />
     </Layout>

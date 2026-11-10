@@ -27,6 +27,14 @@ async function profileRequest(path, method = 'GET', body) {
   return result?.data ?? result
 }
 
+// سوبر أدمن؟ (حقل is_super_admin أو role = super_admin)
+const truthy = (v) => v === true || v === 1 || v === '1' || v === 'true'
+const isSuperAdmin = (profile) =>
+  truthy(profile?.is_super_admin) ||
+  truthy(profile?.super_admin) ||
+  truthy(profile?.isSuperAdmin) ||
+  String(profile?.role ?? '').toLowerCase().replace(/[\s-]/g, '_') === 'super_admin'
+
 async function getProfile() {
   const result = await profileRequest('/admin/profile')
   const profile = result?.admin ?? result?.profile ?? result
@@ -36,11 +44,32 @@ async function getProfile() {
   const normalized = {
     ...profile,
     phone: profile.phone ?? '',
-    role: profile.role ?? profile.role_name ?? 'مشرف النظام',
-    permissions: Array.isArray(profile.permissions) ? profile.permissions : [],
+    isSuper: isSuperAdmin(profile),
   }
   localStorage.setItem('admin', JSON.stringify({ name: normalized.name, email: normalized.email }))
   return normalized
+}
+
+// GET /api/admin/profile/permissions
+// بيقبل: مصفوفة نصوص، أو مصفوفة كائنات (label/name)، أو كائن { صلاحية: true/false }
+async function getPermissions() {
+  const result = await profileRequest('/admin/profile/permissions')
+  const data = result?.permissions ?? result?.data ?? result
+  let list
+  if (Array.isArray(data)) {
+    list = data
+  } else if (data && typeof data === 'object') {
+    list = Object.entries(data)
+      .filter(([, v]) => v === true || v === 1 || v === '1')
+      .map(([k]) => k)
+  } else {
+    console.warn('[Qatrah] رد الصلاحيات غير متوقع:', result)
+    throw new Error('صيغة الصلاحيات غير متوقعة من الخادم')
+  }
+  return list
+    .map((p) => (typeof p === 'string' ? p : p?.label ?? p?.name_ar ?? p?.title ?? p?.name ?? p?.permission))
+    .filter(Boolean)
+    .map(String)
 }
 
 async function updateProfile({ name, email, phone }) {
@@ -179,15 +208,15 @@ function HeaderCard({ profile }) {
             gap: 6,
             padding: '6px 12px',
             borderRadius: 999,
-            background: '#F0FDF4',
-            border: '1px solid #B9F8CF',
-            color: '#008236',
+            background: profile.isSuper ? '#FFFBEB' : '#F0FDF4',
+            border: `1px solid ${profile.isSuper ? '#FEE685' : '#B9F8CF'}`,
+            color: profile.isSuper ? '#B45309' : '#008236',
             fontSize: 12,
             fontWeight: 500,
           }}
         >
           <Icon name="shield" size={15} />
-          <span>{profile.role}</span>
+          <span>{profile.isSuper ? 'مشرف عام (Super Admin)' : 'مشرف'}</span>
         </div>
       </div>
     </Card>
@@ -400,32 +429,42 @@ function PasswordCard({ notify }) {
 }
 
 /* ---------- الصلاحيات ---------- */
-function PermissionsCard({ permissions }) {
+function PermissionsCard({ permissions, error, isSuper }) {
   return (
     <Card>
       <div style={{ padding: '20px 24px 8px' }}>
         <div style={{ fontSize: 15, fontWeight: 700, color: '#101828' }}>الصلاحيات</div>
       </div>
-      <ul style={{ margin: 0, padding: '0 24px 12px', listStyle: 'none' }}>
-        {permissions.map((p, i) => (
-          <li
-            key={p}
-            className="flex items-center"
-            style={{
-              gap: 10,
-              height: 44,
-              fontSize: 13,
-              color: '#4A5565',
-              borderBottom: i === permissions.length - 1 ? 0 : '1px solid #F3F4F6',
-            }}
-          >
-            <span style={{ color: '#00C950', display: 'flex' }}>
-              <Icon name="check" size={16} strokeWidth={2.2} />
-            </span>
-            <span>{p}</span>
-          </li>
-        ))}
-      </ul>
+      {error ? (
+        <div style={{ padding: '16px 24px 24px', fontSize: 13, color: RED }}>{error}</div>
+      ) : !permissions ? (
+        <div style={{ padding: '16px 24px 24px', fontSize: 13, color: '#99A1AF' }}>جاري التحميل...</div>
+      ) : permissions.length === 0 ? (
+        <div style={{ padding: '16px 24px 24px', fontSize: 13, color: '#99A1AF' }}>
+          {isSuper ? 'صلاحيات كاملة على النظام' : 'لا توجد صلاحيات ممنوحة'}
+        </div>
+      ) : (
+        <ul style={{ margin: 0, padding: '0 24px 12px', listStyle: 'none' }}>
+          {permissions.map((p, i) => (
+            <li
+              key={`${p}-${i}`}
+              className="flex items-center"
+              style={{
+                gap: 10,
+                height: 44,
+                fontSize: 13,
+                color: '#4A5565',
+                borderBottom: i === permissions.length - 1 ? 0 : '1px solid #F3F4F6',
+              }}
+            >
+              <span style={{ color: '#00C950', display: 'flex' }}>
+                <Icon name="check" size={16} strokeWidth={2.2} />
+              </span>
+              <span>{p}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </Card>
   )
 }
@@ -435,9 +474,15 @@ export default function Profile() {
   const [profile, setProfile] = useState(null)
   const [error, setError] = useState('')
   const [toast, setToast] = useState(null)
+  const [permissions, setPermissions] = useState(null)
+  const [permError, setPermError] = useState('')
 
   useEffect(() => {
     let alive = true
+    // الصلاحيات من endpoint منفصل، ولو فشل مايكسرش الصفحة كلها
+    getPermissions()
+      .then((d) => alive && setPermissions(d))
+      .catch((err) => alive && setPermError(err.message))
     getProfile()
       .then((d) => alive && setProfile(d))
       .catch((err) => alive && setError(err.message))
@@ -515,7 +560,7 @@ export default function Profile() {
           <PersonalCard profile={profile} onSaved={setProfile} notify={setToast} />
           <div className="qt-pf-bottom">
             <PasswordCard notify={setToast} />
-            <PermissionsCard permissions={profile.permissions ?? []} />
+            <PermissionsCard permissions={permissions} error={permError} isSuper={profile.isSuper} />
           </div>
         </div>
       )}

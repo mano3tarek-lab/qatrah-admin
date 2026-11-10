@@ -41,7 +41,7 @@ async function getShell() {
       { key: 'deleted', label: 'الحسابات المحذوفة', icon: 'ban', badge: null, path: '/deleted' },
       { key: 'notifications', label: 'الإشعارات', icon: 'bell', badge: null, path: '/notifications' },
       { key: 'admins', label: 'إدارة المشرفين', icon: 'shield', badge: null, path: '/admins' },
-      { key: 'badges', label: 'إضافة بادج', icon: 'award', badge: null, path: '/badges' },
+      { key: 'badges', label: 'إدارة البادجات', icon: 'award', badge: null, path: '/badges' },
     ],
   }
 }

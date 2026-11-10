@@ -24,6 +24,14 @@ async function reportRequest(path, method = 'GET') {
   return result?.data ?? result
 }
 
+// رابط الصورة: نسبي -> مطلق، و http -> https (ngrok بيحوّله وبيكسر الطلب)
+const FILE_ORIGIN = API_URL.replace(/\/api$/, '')
+function proofUrl(v) {
+  if (!v || typeof v !== 'string') return null
+  const full = /^(https?:|data:|blob:)/i.test(v) ? v : `${FILE_ORIGIN}/${v.replace(/^\/+/, '')}`
+  return full.replace(/^http:\/\/(?!localhost|127\.0\.0\.1)/i, 'https://')
+}
+
 async function getReports() {
   const data = await reportRequest('/admin/reports?status=pending&page=1')
   // الرد المقسّم لصفحات (Laravel paginate) بيحط القائمة في data.data
@@ -33,22 +41,21 @@ async function getReports() {
     throw new Error('صيغة قائمة البلاغات غير متوقعة من الخادم')
   }
   return list.map((report) => {
-    const reporter = report.reporter
-    const reportedUser = report.reported_user ?? report.reportedUser
-      ?? (typeof report.reported === 'object' ? report.reported : {})
+    // الرد الحقيقي: reporter: { id, name } و reported: { id, name }
+    const reporter = typeof report.reporter === 'object' && report.reporter ? report.reporter : {}
+    const reported = typeof report.reported === 'object' && report.reported ? report.reported : {}
     return {
       ...report,
       id: report.id ?? report.report_id,
-      reporter: (typeof reporter === 'object' ? reporter.name ?? reporter.full_name : reporter)
-        ?? report.reporter_name ?? report.reporter_full_name ?? '—',
-      reported: report.reported_user_name ?? report.reported_name
-        ?? (typeof report.reported === 'object' ? undefined : report.reported)
-        ?? reportedUser.name ?? reportedUser.full_name ?? '—',
-      reportedUserId: report.reportedUserId ?? report.reported_user_id ?? reportedUser.id ?? reportedUser.user_id,
-      reason: report.reason ?? report.report_reason ?? report.reason_label ?? '—',
-      details: report.details ?? report.description ?? report.message ?? '—',
-      date: String(report.date ?? report.created_at ?? '—').slice(0, 10),
+      reporter: reporter.name ?? report.reporter_name ?? '—',
+      reported: reported.name ?? report.reported_name ?? '—',
+      reportedUserId: reported.id ?? report.reported_id ?? report.reported_user_id,
+      // حقل واحد بس (reason) بيتعرض في عمود "التفاصيل"
+      details: report.reason ?? report.details ?? report.description ?? '—',
+      // 2026-11-09T21:03:50.000000Z -> 2026-11-09
+      date: String(report.created_at ?? report.date ?? '—').slice(0, 10),
       status: report.status ?? 'pending',
+      proofUrl: proofUrl(report.proof_image_url ?? report.proof_image),
     }
   })
 }
@@ -92,13 +99,12 @@ const DIALOGS = {
 }
 
 const COLUMNS = [
-  { label: 'المُبلِّغ', width: '12%' },
-  { label: 'المُبلَّغ عنه', width: '13.5%' },
-  { label: 'سبب البلاغ', width: '13.5%' },
-  { label: 'التفاصيل', width: '24%' },
+  { label: 'المُبلِّغ', width: '14%' },
+  { label: 'المُبلَّغ عنه', width: '15%' },
+  { label: 'التفاصيل', width: '23%' },
   { label: 'التاريخ', width: '11%' },
-  { label: 'الحالة', width: '9%' },
-  { label: 'إجراءات', width: '17%' },
+  { label: 'الحالة', width: '10%' },
+  { label: 'إجراءات', width: '27%' },
 ]
 
 /* ---------- عناصر صغيرة ---------- */
@@ -124,7 +130,59 @@ function StatusPill({ status }) {
   )
 }
 
-function ReportRow({ report, onAction }) {
+/* ---------- عرض صورة الإثبات ---------- */
+function ProofModal({ report, onClose }) {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <div
+      className="qt-overlay is-blur"
+      role="dialog"
+      aria-modal="true"
+      aria-label="صورة الإثبات"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <div className="qt-proof-box">
+        <div className="qt-proof-head">
+          <div className="min-w-0">
+            <div className="text-[15px] font-bold" style={{ color: '#101828' }}>
+              صورة الإثبات
+            </div>
+            <div className="truncate text-xs" style={{ color: '#99A1AF' }}>
+              {report.reporter} ← {report.reported}
+            </div>
+          </div>
+          <button type="button" className="qt-proof-close" onClick={onClose} aria-label="إغلاق">
+            <Icon name="x" size={18} />
+          </button>
+        </div>
+        <div className="qt-proof-body">
+          {failed ? (
+            <div className="py-16 text-center text-sm text-slate-400">تعذر تحميل صورة الإثبات</div>
+          ) : (
+            <img
+              src={report.proofUrl}
+              alt="صورة الإثبات"
+              className="qt-proof-img"
+              onError={() => setFailed(true)}
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ReportRow({ report, onAction, onProof }) {
   const pending = report.status === 'pending'
   return (
     <tr className="qt-report-row">
@@ -147,24 +205,6 @@ function ReportRow({ report, onAction }) {
       </td>
 
       <td>
-        <span
-          className="inline-block whitespace-nowrap"
-          style={{
-            padding: '6px 12px',
-            borderRadius: 8,
-            background: '#FFF7ED',
-            border: '1px solid #FFEDD4',
-            color: '#CA3500',
-            fontSize: 11,
-            fontWeight: 600,
-            lineHeight: 1.5,
-          }}
-        >
-          {report.reason}
-        </span>
-      </td>
-
-      <td>
         <div className="qt-report-details" title={report.details}>
           {report.details}
         </div>
@@ -181,26 +221,39 @@ function ReportRow({ report, onAction }) {
       </td>
 
       <td>
-        {pending && (
-          <div className="flex items-center gap-[8px]">
+        <div className="flex items-center gap-[8px]">
+          {pending && (
+            <>
+              <button
+                type="button"
+                className="qt-rep-btn is-accept"
+                onClick={() => onAction('approve', report)}
+              >
+                <span>قبول</span>
+                <Icon name="check" size={14} strokeWidth={2.4} />
+              </button>
+              <button
+                type="button"
+                className="qt-rep-btn is-reject"
+                onClick={() => onAction('reject', report)}
+              >
+                <span>رفض</span>
+                <Icon name="x" size={14} strokeWidth={2.2} />
+              </button>
+            </>
+          )}
+          {report.proofUrl && (
             <button
               type="button"
-              className="qt-rep-btn is-accept"
-              onClick={() => onAction('approve', report)}
+              className="qt-rep-btn is-proof"
+              title="عرض صورة الإثبات"
+              aria-label="عرض صورة الإثبات"
+              onClick={() => onProof(report)}
             >
-              <span>قبول</span>
-              <Icon name="check" size={14} strokeWidth={2.4} />
+              <Icon name="eye" size={16} />
             </button>
-            <button
-              type="button"
-              className="qt-rep-btn is-reject"
-              onClick={() => onAction('reject', report)}
-            >
-              <span>رفض</span>
-              <Icon name="x" size={14} strokeWidth={2.2} />
-            </button>
-          </div>
-        )}
+          )}
+        </div>
       </td>
     </tr>
   )
@@ -214,6 +267,7 @@ export default function Reports() {
   const [pendingAction, setPendingAction] = useState(null) // { kind, report }
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState(null)
+  const [proof, setProof] = useState(null) // البلاغ اللي صورة إثباته مفتوحة
 
   useEffect(() => {
     let alive = true
@@ -239,8 +293,7 @@ export default function Reports() {
       (r) =>
         r.reporter.includes(q) ||
         r.reported.includes(q) ||
-        r.reason.includes(q) ||
-        r.details.includes(q),
+        String(r.details).includes(q),
     )
   }, [reports, query])
 
@@ -270,7 +323,7 @@ export default function Reports() {
       <style>{`
         .qt-reports-table {
           width: 100%;
-          min-width: 1040px;
+          min-width: 960px;
           table-layout: fixed;
           border-collapse: collapse;
         }
@@ -328,6 +381,45 @@ export default function Reports() {
         .qt-rep-btn.is-accept:hover { filter: brightness(.92); }
         .qt-rep-btn.is-reject { background: #F3F4F6; color: #364153; }
         .qt-rep-btn.is-reject:hover { background: #E5E7EB; }
+        .qt-rep-btn.is-proof { width: 32px; padding: 0; justify-content: center; background: #EFF6FF; color: #1447E6; }
+        .qt-rep-btn.is-proof:hover { background: #DBEAFE; }
+
+        .qt-proof-box {
+          width: min(760px, 100%);
+          max-height: 92vh;
+          display: flex;
+          flex-direction: column;
+          border-radius: 16px;
+          background: #FFFFFF;
+          box-shadow: 0 25px 50px -12px rgba(0, 0, 0, .35);
+          overflow: hidden;
+        }
+        .qt-proof-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          padding: 14px 20px;
+          border-bottom: 1px solid #F3F4F6;
+        }
+        .qt-proof-close {
+          flex-shrink: 0;
+          width: 34px;
+          height: 34px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          border: 0;
+          border-radius: 10px;
+          background: #F3F4F6;
+          color: #364153;
+          cursor: pointer;
+          transition: background-color .15s ease;
+        }
+        .qt-proof-close:hover { background: #E5E7EB; }
+        .qt-proof-close:focus-visible { outline: 2px solid ${RED}; outline-offset: 2px; }
+        .qt-proof-body { padding: 16px; overflow: auto; background: #F9FAFB; text-align: center; }
+        .qt-proof-img { max-width: 100%; max-height: 72vh; object-fit: contain; border-radius: 10px; }
       `}</style>
 
       <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
@@ -387,6 +479,7 @@ export default function Reports() {
                       key={r.id}
                       report={r}
                       onAction={(kind, report) => setPendingAction({ kind, report })}
+                      onProof={setProof}
                     />
                   ))
                 )}
@@ -410,6 +503,8 @@ export default function Reports() {
           onClose={() => setPendingAction(null)}
         />
       )}
+
+      {proof && <ProofModal report={proof} onClose={() => setProof(null)} />}
 
       <Toast toast={toast} />
     </Layout>
