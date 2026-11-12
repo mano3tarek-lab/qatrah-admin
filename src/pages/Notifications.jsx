@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import logo from '../assets/logo.png'
 import Layout, { Icon, RED } from '../components/Layout'
-import ConfirmDialog from '../components/ConfirmDialog'
+import ConfirmDialog from '../components/Confirmdialog'
 import Toast from '../components/Toast'
 
 const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://patchier-reece-ungnarled.ngrok-free.dev')
