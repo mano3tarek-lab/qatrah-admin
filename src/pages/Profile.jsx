@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import Layout, { Icon, RED, DARK, initialOf } from '../components/Layout'
 import Toast from '../components/Toast'
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://patchier-reece-ungnarled.ngrok-free.dev')
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://api.qatrah.me')
   .replace(/\/+$/, '')
 const API_URL = API_BASE_URL.endsWith('/api') ? API_BASE_URL : `${API_BASE_URL}/api`
 

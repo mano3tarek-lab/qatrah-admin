@@ -7,7 +7,7 @@ import ConfirmDialog from '../components/Confirmdialog'
 import Toast from '../components/Toast'
 
 const GREEN = '#00A63E'
-const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://patchier-reece-ungnarled.ngrok-free.dev')
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://api.qatrah.me')
   .replace(/\/+$/, '')
 const API_URL = API_BASE_URL.endsWith('/api') ? API_BASE_URL : `${API_BASE_URL}/api`
 

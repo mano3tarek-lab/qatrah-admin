@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import Layout, { Icon, RED } from '../components/Layout'
 import { BloodBadge, StatusBadge, riskTone } from '../components/Badges'
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://patchier-reece-ungnarled.ngrok-free.dev')
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://api.qatrah.me')
   .replace(/\/+$/, '')
 const API_URL = API_BASE_URL.endsWith('/api') ? API_BASE_URL : `${API_BASE_URL}/api`
 

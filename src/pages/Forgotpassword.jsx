@@ -9,7 +9,7 @@ const RED = '#E7000B'
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const OTP_LENGTH = 6
 const RESEND_SECONDS = 60
-const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://patchier-reece-ungnarled.ngrok-free.dev')
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://api.qatrah.me')
   .replace(/\/+$/, '')
 const API_URL = API_BASE_URL.endsWith('/api') ? API_BASE_URL : `${API_BASE_URL}/api`
 
