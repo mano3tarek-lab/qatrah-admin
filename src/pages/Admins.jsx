@@ -43,8 +43,14 @@ function normalizeAdmin(admin) {
     name: admin.name ?? admin.full_name ?? '—',
     email: admin.email ?? '—',
     phone: admin.phone ?? '—',
+    is_super_admin: admin.is_super_admin === true || admin.is_super_admin === 1 || admin.is_super_admin === '1',
     status: admin.status ?? (admin.is_active === false || admin.is_active === 0 ? 'disabled' : 'active'),
-    created_at: String(admin.created_at ?? admin.createdAt ?? '—').slice(0, 10),
+    created_at: (() => {
+      const raw =
+        admin.created_at ?? admin.createdAt ?? admin.joined_at ?? admin.joinedAt ??
+        admin.created ?? admin.registered_at ?? admin.date ?? null
+      return raw ? String(raw).slice(0, 10) : '—'
+    })(),
     is_self: Boolean(admin.is_self || (currentAdmin?.email && currentAdmin.email === admin.email)),
   }
 }
@@ -147,7 +153,7 @@ function Dot() {
 /* ---------- نافذة إنشاء مشرف ---------- */
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE_RE = /^\+?\d{10,15}$/
-const EMPTY = { name: '', email: '', phone: '', password: '', confirm: '' }
+const EMPTY = { name: '', email: '', phone: '', password: '', confirm: '', is_super_admin: false }
 
 function CreateModal({ onClose, onCreate }) {
   const [form, setForm] = useState(EMPTY)
@@ -187,6 +193,8 @@ function CreateModal({ onClose, onCreate }) {
         phone: form.phone.replace(/\s/g, ''),
         password: form.password,
         password_confirmation: form.confirm,
+        // true = مشرف عام (Super Admin)، false = مشرف عادي
+        is_super_admin: form.is_super_admin,
       })
     } catch (err) {
       setErrors({ email: err.message })
@@ -279,6 +287,19 @@ function CreateModal({ onClose, onCreate }) {
               autoComplete: 'new-password',
             })}
           </div>
+          <label className="qt-adm-check" htmlFor="adm-super">
+            <input
+              id="adm-super"
+              type="checkbox"
+              checked={form.is_super_admin}
+              disabled={busy}
+              onChange={(e) => setForm((f) => ({ ...f, is_super_admin: e.target.checked }))}
+            />
+            <span>
+              <b>مشرف عام (Super Admin)</b>
+              <small>صلاحيات كاملة، ويقدر يدير باقي المشرفين</small>
+            </span>
+          </label>
         </div>
 
         <div className="qt-adm-foot">
@@ -343,6 +364,8 @@ export default function Admins() {
 
   const handleCreate = async (payload) => {
     const created = await createAdmin(payload)
+    // السيرفر ساعات مبيرجعش created_at في رد الإنشاء، فنستخدم تاريخ النهاردة
+    if (created.created_at === '—') created.created_at = new Date().toISOString().slice(0, 10)
     setAdmins((list) => [...list, created])
     setCreateOpen(false)
     setToast({ text: 'تم إنشاء المشرف بنجاح' })
@@ -429,6 +452,21 @@ export default function Admins() {
         .qt-adm-close:hover { background: #F3F4F6; color: #4A5565; }
         .qt-adm-body { display: flex; flex-direction: column; gap: 18px; padding: 24px; }
         .qt-adm-two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        .qt-adm-check {
+          display: flex;
+          align-items: flex-start;
+          gap: 12px;
+          padding: 12px 14px;
+          border: 1px solid #E5E7EB;
+          border-radius: 12px;
+          background: #F9FAFB;
+          cursor: pointer;
+          font-size: 13px;
+          color: #364153;
+        }
+        .qt-adm-check input { width: 18px; height: 18px; margin-top: 2px; accent-color: ${RED}; cursor: pointer; flex-shrink: 0; }
+        .qt-adm-check span { display: flex; flex-direction: column; gap: 2px; }
+        .qt-adm-check small { color: #99A1AF; font-size: 12px; }
         .qt-adm-label { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 600; color: #364153; }
         .qt-adm-input {
           width: 100%; height: 46px; padding: 0 14px; border-radius: 10px;
@@ -522,12 +560,17 @@ export default function Admins() {
                             >
                               {initialOf(a.name)}
                             </div>
-                            <span
-                              className="min-w-0 truncate"
-                              style={{ fontSize: 15, color: off ? '#99A1AF' : '#101828' }}
-                            >
-                              {a.name}
-                            </span>
+                            <div className="flex min-w-0 flex-col" style={{ gap: 2 }}>
+                              <span
+                                className="min-w-0 truncate"
+                                style={{ fontSize: 15, color: off ? '#99A1AF' : '#101828' }}
+                              >
+                                {a.name}
+                              </span>
+                              {a.is_super_admin && (
+                                <span style={{ fontSize: 12, fontWeight: 600, color:'#B42318' }}>مشرف عام</span>
+                              )}
+                            </div>
                             {a.is_self && (
                               <span
                                 className="shrink-0"

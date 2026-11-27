@@ -150,7 +150,7 @@ export default function Login() {
             <img src={logo} alt="قطرة" style={{ height: 40 }} />
             <div className="leading-tight">
               <div className="fw-bold fs-5 text-[#0f172a]">قطرة</div>
-              <div className="text-[11px] text-slate-400">لوحة تحكم الإدارة</div>
+              <div className="text-[13px] text-slate-400">لوحة تحكم الإدارة</div>
             </div>
           </div>
 
@@ -179,7 +179,7 @@ export default function Login() {
                   textAlign: 'right',
                   ...(error?.field === 'email' && { borderColor: '#E7000B' }),
                 }}
-                placeholder="admin@qatrah.app أو 01012345678"
+                placeholder="admin@qatrah.app"
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value)
@@ -293,7 +293,7 @@ export default function Login() {
             </button>
           </form>
 
-          <p className="text-center text-slate-400 text-[11px] mt-5">
+          <p className="text-center text-slate-400 text-[13px] mt-5">
             الدخول مخصص للمشرفين المصرّح لهم فقط • جميع العمليات مسجّلة
           </p>
         </div>
@@ -311,7 +311,7 @@ export default function Login() {
         }}
       >
         {/* الشارة العلوية */}
-        <div className="absolute top-10 right-12 flex items-center gap-2 text-[13px] text-white/60">
+        <div className="absolute top-10 right-12 flex items-center gap-2 text-[15px] text-white/60">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z" />
             <path d="M9 12l2 2 4-4" />
@@ -340,7 +340,7 @@ export default function Login() {
             <br />
             تبدأ بحساب موثوق.
           </h2>
-          <p className="text-[13px] leading-relaxed text-white/50 m-0">
+          <p className="text-[15px] leading-relaxed text-white/50 m-0">
             راجع التنبيهات العاجلة، وتحقق من الهويات، واحمِ مجتمع المتبرعين من
             الاحتيال في مكان واحد.
           </p>

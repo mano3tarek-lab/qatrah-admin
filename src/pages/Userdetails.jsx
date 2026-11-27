@@ -38,6 +38,38 @@ const toNum = (v) => {
 const BANNED = ['banned', 'auto_banned', 'blocked']
 const REVIEW = ['under_review', 'pending_review', 'flagged', 'needs_review', 'review']
 
+// اسم صاحب التقييم: بيدوّر في الكائنات المتداخلة (reviewer/rater/user...) أو الحقول اللي بتنتهي بـ name
+const AUTHOR_KEYS = [
+  'author', 'reviewer', 'rater', 'from_user', 'fromUser', 'user', 'evaluator',
+  'giver', 'sender', 'rated_by', 'reviewer_user', 'donor', 'requester', 'created_by',
+]
+function pickAuthor(r) {
+  for (const k of AUTHOR_KEYS) {
+    const v = r[k]
+    if (v && typeof v === 'object' && typeof v.name === 'string' && v.name.trim()) return v.name
+    if (typeof v === 'string' && v.trim()) return v
+  }
+  for (const k of Object.keys(r)) {
+    if (/(^|_)name$/i.test(k) && typeof r[k] === 'string' && r[k].trim()) return r[k]
+  }
+  for (const v of Object.values(r)) {
+    if (v && typeof v === 'object' && !Array.isArray(v) && typeof v.name === 'string' && v.name.trim()) return v.name
+  }
+  return null
+}
+
+function mapReview(r, i) {
+  const author = pickAuthor(r)
+  if (!author) console.warn('[Qatrah] مش لاقي اسم صاحب التقييم في:', r)
+  return {
+    id: r.id ?? i,
+    author: author ?? '—',
+    date: String(r.date ?? r.created_at ?? '—').slice(0, 10),
+    rating: Number(r.rating ?? r.score ?? r.stars ?? r.rate ?? r.value ?? 0),
+    comment: r.comment ?? r.review ?? r.content ?? r.feedback ?? r.text ?? r.body ?? r.message ?? '',
+  }
+}
+
 // الرد الحقيقي: { user_info, id_documents, ai_monitoring, quick_stats, ratings_and_comments, no_show_records }
 function normalizeUserDetails(payload) {
   const user = payload?.user_info ?? payload?.user ?? payload ?? {}
@@ -87,13 +119,7 @@ function normalizeUserDetails(payload) {
       front: fileUrl(docs.front_image ?? docs.front),
       back: fileUrl(docs.back_image ?? docs.back),
     },
-    reviews: Array.isArray(reviews) ? reviews.map((r, i) => ({
-      id: r.id ?? i,
-      author: r.author ?? r.rater?.name ?? r.reviewer?.name ?? r.reviewer_name ?? r.user_name ?? '—',
-      date: String(r.date ?? r.created_at ?? '—').slice(0, 10),
-      rating: Number(r.rating ?? r.score ?? 0),
-      comment: r.comment ?? r.review ?? '',
-    })) : [],
+    reviews: Array.isArray(reviews) ? reviews.map(mapReview) : [],
     noShows: Array.isArray(noShows) ? noShows.map((n, i) => ({
       id: n.id ?? n.request_id ?? i,
       date: String(n.date ?? n.created_at ?? '—').slice(0, 10),
@@ -265,7 +291,7 @@ function ProfileCard({ user, busy, onBan, onUnban, onDismiss }) {
               <BloodBadge type={user.bloodType} />
             </div>
             <div
-              className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px]"
+              className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[15px]"
               style={{ color: '#99A1AF' }}
             >
               {meta.map((item, i) => (
@@ -369,7 +395,7 @@ function CommunityReviews({ reviews }) {
               </div>
               <Stars value={r.rating} />
             </div>
-            <p className="mb-0 mt-[12px] text-sm" style={{ color: '#6A7282' }}>
+            <p className="mb-0 mt-[12px] mr-11 text-sm" style={{ color: '#6A7282' }}>
               {r.comment}
             </p>
           </div>
@@ -448,8 +474,6 @@ function NoShows({ items }) {
   )
 }
 
-// بيحمّل صورة الهوية بـ fetch ومعاه التوكن (الرابط ممكن يكون endpoint محمي)، وبهيدر ngrok لتخطي صفحة التحذير.
-// لو الطلب اتحجب بـ CORS (فشل شبكة) بنجرّب الرابط مباشرة في <img>. لو السيرفر رد بخطأ بنعرض رسالته.
 function useSecureImage(src) {
   const [state, setState] = useState({ url: null, loading: !!src, error: '' })
   useEffect(() => {
@@ -546,7 +570,7 @@ function KycDocs({ user, onOpen }) {
         </div>
 
         <div
-          className="mt-[24px] text-[13px]"
+          className="mt-[24px] text-[15px]"
           style={{
             padding: '14px 16px',
             borderRadius: 12,
@@ -573,7 +597,6 @@ const RISK_BADGE = {
 }
 const riskLevel = (v) => (v >= 70 ? 'high' : v >= 30 ? 'mid' : 'low')
 
-// دايرة تقدم: بتبدأ من فوق وبتلف مع عقارب الساعة
 function Ring({ value, size, stroke, color }) {
   const v = Math.min(100, Math.max(0, value))
   const r = (size - stroke) / 2
@@ -672,7 +695,7 @@ function QuickStats({ user }) {
       {rows.map((r) => (
         <div
           key={r.label}
-          className="flex items-center justify-between border-t border-gray-100 px-[20px] py-[11px] text-[13px]"
+          className="flex items-center justify-between border-t border-gray-100 px-[20px] py-[11px] text-[15px]"
         >
           <span style={{ color: '#99A1AF' }}>{r.label}</span>
           <span className={r.mono ? 'qt-mono-id' : ''} style={{ color: r.color, fontWeight: r.mono ? 500 : 700 }}>
@@ -708,7 +731,7 @@ function AiReport({ ai }) {
           >
             <Icon name="shield" size={26} />
           </div>
-          <div className="text-[13px]" style={{ color: '#99A1AF' }}>
+          <div className="text-[15px]" style={{ color: '#99A1AF' }}>
             لا توجد تحذيرات — السجل نظيف
           </div>
         </div>
@@ -738,7 +761,7 @@ function AiReport({ ai }) {
 
           {ai?.recommendation && (
             <div
-              className="mt-[4px] flex items-center gap-[12px] text-[13px]"
+              className="mt-[4px] flex items-center gap-[12px] text-[15px]"
               style={{
                 padding: '12px 16px',
                 borderRadius: 12,

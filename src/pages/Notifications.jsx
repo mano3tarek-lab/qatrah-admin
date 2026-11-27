@@ -64,7 +64,7 @@ function Preview({ title, body }) {
           )}
           {body.trim() && (
             <div
-              className="mt-[4px] whitespace-pre-wrap break-words text-[13px]"
+              className="mt-[4px] whitespace-pre-wrap break-words text-[15px]"
               style={{ color: '#6A7282' }}
             >
               {body}

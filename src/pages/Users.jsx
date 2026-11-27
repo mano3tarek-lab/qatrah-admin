@@ -70,7 +70,7 @@ async function getUsers() {
       ...user,
       id,
       name,
-      city: String(user.city ?? user.governorate ?? user.city_name ?? user.address ?? profile.city ?? '—'),
+      city: String([user.city, user.governorate, user.city_name, user.address, user.address_text, profile.city, profile.address_text, profile.address].find((v) => v && String(v).trim()) ?? '—'),
       joinedAt: String(user.joinedAt ?? user.joined_at ?? user.created_at ?? '—').slice(0, 10),
       nationalId: String(user.nationalId ?? user.national_id ?? profile.national_id ?? '—'),
       bloodType: String(typeof blood === 'object' && blood ? blood.name ?? '—' : blood),
@@ -137,6 +137,22 @@ function MeterCell({ value, barColor, textColor }) {
   )
 }
 
+function UserMeta({ user }) {
+  const hasCity = user.city && user.city !== '—'
+  return (
+    <>
+      {hasCity && (
+        <div className="truncate text-xs" style={{ color: '#99A1AF', marginTop: 2 }} title={user.city}>
+          {user.city}
+        </div>
+      )}
+      <div className="text-xs" style={{ color: '#99A1AF', marginTop: 2 }}>
+        انضم <span dir="ltr">{user.joinedAt}</span>
+      </div>
+    </>
+  )
+}
+
 function UserRow({ user, onView }) {
   const risk = riskTone(user.risk)
   return (
@@ -153,9 +169,7 @@ function UserRow({ user, onView }) {
             <div className="truncate text-[15px] font-semibold" style={{ color: '#101828' }}>
               {user.name}
             </div>
-            <div className="truncate text-xs" style={{ color: '#99A1AF' }}>
-              {user.city} • انضم <span dir="ltr">{user.joinedAt}</span>
-            </div>
+            <UserMeta user={user} />
           </div>
         </div>
       </td>
@@ -275,9 +289,7 @@ function UserCard({ user, onView }) {
             <div className="truncate text-[15px] font-semibold" style={{ color: '#101828' }}>
               {user.name}
             </div>
-            <div className="truncate text-xs" style={{ color: '#99A1AF', marginTop: 2 }}>
-              {user.city} • انضم <span dir="ltr">{user.joinedAt}</span>
-            </div>
+            <UserMeta user={user} />
           </div>
         </div>
         <BloodBadge type={user.bloodType} />
