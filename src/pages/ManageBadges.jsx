@@ -491,7 +491,7 @@ export default function ManageBadges() {
               {badges.map((b) => (
                 <div key={b.id} className="qt-bdg-item">
                   <BadgeImage src={b.icon} alt={b.name} />
-                  <div className="w-full truncate text-center text-[15px] font-semibold" style={{ color: '#101828' }}>
+                  <div className="w-full truncate text-center text-[18px] font-semibold" style={{ color: '#101828' }}>
                     {b.name}
                   </div>
                   <div className="text-xs" style={{ color: '#6A7282' }}>

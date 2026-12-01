@@ -513,11 +513,13 @@ export default function Admins() {
 
       <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
         {error ? (
-          <div className="py-16 text-center text-sm" style={{ color: RED }}>
+          <div className="py-16 text-center text-xl" style={{ color: RED }}>
             {error}
           </div>
         ) : !admins ? (
-          <div className="py-16 text-center text-sm text-slate-400">جاري التحميل...</div>
+          <div className="py-16 text-center text-xl" style={{ color: '#99A1AF' }}>
+            جاري التحميل...
+          </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="qt-adm-table">
@@ -538,7 +540,7 @@ export default function Admins() {
               <tbody>
                 {rows.length === 0 ? (
                   <tr>
-                    <td colSpan={COLUMNS.length} className="py-12 text-center text-sm text-slate-400">
+                    <td colSpan={COLUMNS.length} className="py-12 text-center text-lg text-slate-400">
                       لا يوجد مشرفين مطابقين
                     </td>
                   </tr>
@@ -550,7 +552,7 @@ export default function Admins() {
                         <td>
                           <div className="flex items-center" style={{ gap: 12 }}>
                             <div
-                              className="flex shrink-0 items-center justify-center rounded-full text-sm font-bold"
+                              className="flex shrink-0 items-center justify-center rounded-full text-[19px] font-bold"
                               style={{
                                 width: 40,
                                 height: 40,
@@ -563,12 +565,12 @@ export default function Admins() {
                             <div className="flex min-w-0 flex-col" style={{ gap: 2 }}>
                               <span
                                 className="min-w-0 truncate"
-                                style={{ fontSize: 15, color: off ? '#99A1AF' : '#101828' }}
+                                style={{ fontSize: 17, color: off ? '#99A1AF' : '#101828' }}
                               >
                                 {a.name}
                               </span>
                               {a.is_super_admin && (
-                                <span style={{ fontSize: 12, fontWeight: 600, color:'#B42318' }}>مشرف عام</span>
+                                <span style={{ fontSize: 16, fontWeight: 600, color:'#B42318' }}>مشرف عام</span>
                               )}
                             </div>
                             {a.is_self && (
@@ -579,7 +581,7 @@ export default function Admins() {
                                   borderRadius: 999,
                                   background: '#FEF2F2',
                                   color: RED,
-                                  fontSize: 11.5,
+                                  fontSize: 15,
                                   fontWeight: 600,
                                 }}
                               >
@@ -589,7 +591,7 @@ export default function Admins() {
                           </div>
                         </td>
                         <td>
-                          <span dir="ltr" className="inline-block" style={{ color: '#4A5565' }}>
+                          <span dir="ltr" className="inline-block" style={{ color: '#4A5565' , fontSize: 18 }}>
                             {a.email}
                           </span>
                         </td>
@@ -600,7 +602,7 @@ export default function Admins() {
                             style={{
                               color: '#4A5565',
                               fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
-                              fontSize: 13,
+                              fontSize: 19,
                             }}
                           >
                             {a.phone}
@@ -610,19 +612,19 @@ export default function Admins() {
                           <StatusPill status={a.status} />
                         </td>
                         <td>
-                          <span dir="ltr" className="inline-block" style={{ color: '#6A7282' }}>
+                          <span dir="ltr" className="inline-block" style={{ color: '#6A7282' , fontSize: 17 }}>
                             {a.created_at}
                           </span>
                         </td>
                         <td>
                           {a.is_self ? (
-                            <span style={{ color: '#D1D5DC' }}>—</span>
+                            <span style={{ color: '#D1D5DC' , fontSize: 17}}>—</span>
                           ) : (
                             <div className="flex items-center" style={{ gap: 8 }}>
                               {off ? (
                                 <button
                                   type="button"
-                                  className="qt-adm-act is-enable"
+                                  className="qt-adm-act is-enable text-[17px]"
                                   onClick={() => setPending({ kind: 'enable', admin: a })}
                                 >
                                   تفعيل
@@ -630,7 +632,7 @@ export default function Admins() {
                               ) : (
                                 <button
                                   type="button"
-                                  className="qt-adm-act is-disable"
+                                  className="qt-adm-act is-disable text-[17px]"
                                   onClick={() => setPending({ kind: 'disable', admin: a })}
                                 >
                                   تعطيل

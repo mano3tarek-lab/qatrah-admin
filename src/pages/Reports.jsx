@@ -117,7 +117,7 @@ function StatusPill({ status }) {
       style={{
         padding: '6px 14px',
         borderRadius: 999,
-        fontSize: 13,
+        fontSize: 14,
         fontWeight: 600,
         background: s.bg,
         color: s.color,
@@ -189,7 +189,7 @@ function ProofModal({ report, onClose }) {
       <div className="qt-proof-box">
         <div className="qt-proof-head">
           <div className="min-w-0">
-            <div className="text-[15px] font-bold" style={{ color: '#101828' }}>
+            <div className="text-[18px] font-bold" style={{ color: '#101828' }}>
               صورة الإثبات
             </div>
             <div className="truncate text-xs" style={{ color: '#99A1AF' }}>

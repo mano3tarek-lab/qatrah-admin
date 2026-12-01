@@ -181,7 +181,7 @@ function Card({ children, className = '' }) {
 function CardHeader({ title, aside }) {
   return (
     <div className="flex items-center justify-between px-6 py-[20px]">
-      <div className="text-base font-bold" style={{ color: '#101828' }}>
+      <div className="text-base font-bold" style={{ color: '#101828', fontSize: 16, fontWeight: 700   }}>
         {title}
       </div>
       {aside}
@@ -191,7 +191,7 @@ function CardHeader({ title, aside }) {
 
 function Empty({ children }) {
   return (
-    <div className="border-t border-gray-100 px-6 py-10 text-center text-sm text-slate-400">
+    <div className="border-t border-gray-100 px-6 py-10 text-center text-[15px] text-slate-400">
       {children}
     </div>
   )
@@ -268,8 +268,8 @@ function ProfileCard({ user, busy, onBan, onUnban, onDismiss }) {
 
   return (
     <Card>
-      <div className="flex flex-wrap items-center justify-between gap-[16px] p-6">
-        <div className="flex items-center gap-[16px]">
+      <div className="flex flex-wrap items-center justify-between gap-[17px] p-6">
+        <div className="flex items-center gap-[17px]">
           <div
             className="flex shrink-0 items-center justify-center font-bold text-white"
             style={{
@@ -291,12 +291,12 @@ function ProfileCard({ user, busy, onBan, onUnban, onDismiss }) {
               <BloodBadge type={user.bloodType} />
             </div>
             <div
-              className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[15px]"
+              className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[17px]"
               style={{ color: '#99A1AF' }}
             >
               {meta.map((item, i) => (
                 <span key={i} className="flex items-center gap-2.5">
-                  {i > 0 && <span style={{ fontSize: 8 }}>●</span>}
+                  {i > 0 && <span style={{ fontSize: 10 }}>●</span>}
                   {item}
                 </span>
               ))}
@@ -426,6 +426,7 @@ function NoShows({ items }) {
               background: '#FFF7ED',
               border: '1px solid #FFE4C4',
               color: '#F54900',
+              fontWeight: 500,
             }}
           >
             {items.length} حالة مسجلة
@@ -455,15 +456,15 @@ function NoShows({ items }) {
               {items.map((n) => (
                 <tr key={n.id}>
                   <td>
-                    <span dir="ltr" style={{ color: '#6A7282' }}>
+                    <span dir="ltr" style={{ color: '#6A7282', fontSize: 14 }}>
                       {n.date}
                     </span>
                   </td>
-                  <td style={{ color: '#101828' }}>{n.hospital}</td>
+                  <td style={{ color: '#101828', fontSize: 14 }}>{n.hospital}</td>
                   <td>
                     <BloodBadge type={n.bloodType} size="sm" />
                   </td>
-                  <td style={{ color: '#6A7282' }}>{n.patient}</td>
+                  <td style={{ color: '#6A7282', fontSize: 14 }}>{n.patient}</td>
                 </tr>
               ))}
             </tbody>
@@ -570,13 +571,14 @@ function KycDocs({ user, onOpen }) {
         </div>
 
         <div
-          className="mt-[24px] text-[15px]"
+          className="mt-[24px] text-[18px]"
           style={{
             padding: '14px 16px',
             borderRadius: 12,
             background: '#EFF6FF',
             border: '1px solid #DBEAFE',
             color: '#1447E6',
+            fontSize: 14
           }}
         >
           <b>تعليمات:</b> تحقق من مطابقة الاسم والرقم القومي مع البيانات المدخلة في النظام. الرقم القومي المسجّل:{' '}
@@ -695,7 +697,7 @@ function QuickStats({ user }) {
       {rows.map((r) => (
         <div
           key={r.label}
-          className="flex items-center justify-between border-t border-gray-100 px-[20px] py-[11px] text-[15px]"
+          className="flex items-center justify-between border-t border-gray-100 px-[20px] py-[11px] text-[18px]"
         >
           <span style={{ color: '#99A1AF' }}>{r.label}</span>
           <span className={r.mono ? 'qt-mono-id' : ''} style={{ color: r.color, fontWeight: r.mono ? 500 : 700 }}>
@@ -731,7 +733,7 @@ function AiReport({ ai }) {
           >
             <Icon name="shield" size={26} />
           </div>
-          <div className="text-[15px]" style={{ color: '#99A1AF' }}>
+          <div className="text-[18px]" style={{ color: '#99A1AF' }}>
             لا توجد تحذيرات — السجل نظيف
           </div>
         </div>
@@ -761,7 +763,7 @@ function AiReport({ ai }) {
 
           {ai?.recommendation && (
             <div
-              className="mt-[4px] flex items-center gap-[12px] text-[15px]"
+              className="mt-[4px] flex items-center gap-[12px] text-[18px]"
               style={{
                 padding: '12px 16px',
                 borderRadius: 12,
@@ -978,7 +980,7 @@ export default function UserDetails() {
 
       {error ? (
         <div className="py-20 text-center">
-          <div className="mb-4 text-sm" style={{ color: RED }}>
+          <div className="mb-4 text-sm" style={{ color: RED, fontWeight: 500 }}>
             {error}
           </div>
           <button type="button" className="qt-back" onClick={goBack}>

@@ -101,7 +101,7 @@ function Switch({ checked, onChange, label }) {
       >
         <span style={{ transform: checked ? 'translateX(20px)' : 'translateX(0)' }} />
       </button>
-      <span className="text-sm" style={{ color: '#4A5565' }}>
+      <span className="text-sm" style={{ color: '#4A5565' , fontSize: 16 , fontWeight: 500 }}>
         {label}
       </span>
     </label>
@@ -113,7 +113,7 @@ function MeterCell({ value, barColor, textColor }) {
   return (
     <div className="flex items-center gap-2.5">
       <span
-        className="text-end text-sm font-bold"
+        className="text-end text-lg font-bold"
         style={{ minWidth: 24, color: textColor }}
       >
         {value}
@@ -142,11 +142,11 @@ function UserMeta({ user }) {
   return (
     <>
       {hasCity && (
-        <div className="truncate text-xs" style={{ color: '#99A1AF', marginTop: 2 }} title={user.city}>
+        <div className="truncate text-[15px]" style={{ color: '#99A1AF', marginTop: 2 }} title={user.city}>
           {user.city}
         </div>
       )}
-      <div className="text-xs" style={{ color: '#99A1AF', marginTop: 2 }}>
+      <div className="text-[15px]" style={{ color: '#99A1AF', marginTop: 2 }}>
         انضم <span dir="ltr">{user.joinedAt}</span>
       </div>
     </>
@@ -166,7 +166,7 @@ function UserRow({ user, onView }) {
             {user.name.trim()[0]}
           </div>
           <div className="min-w-0">
-            <div className="truncate text-[15px] font-semibold" style={{ color: '#101828' }}>
+            <div className="truncate text-[18px] font-semibold" style={{ color: '#101828' }}>
               {user.name}
             </div>
             <UserMeta user={user} />
@@ -184,7 +184,7 @@ function UserRow({ user, onView }) {
             background: '#F9FAFB',
             border: '1px solid #F3F4F6',
             color: '#6A7282',
-            fontSize: 13,
+            fontSize: 15,
             letterSpacing: '0.04em',
           }}
         >
@@ -230,7 +230,7 @@ function Meter({ label, value, barColor, textColor }) {
         <span className="text-xs" style={{ color: '#99A1AF' }}>
           {label}
         </span>
-        <span className="text-sm font-bold" style={{ color: textColor }}>
+        <span className="text-[15px] font-bold" style={{ color: textColor }}>
           {value}
         </span>
       </div>
@@ -280,13 +280,13 @@ function UserCard({ user, onView }) {
               height: 48,
               borderRadius: 999,
               background: user.avatarColor,
-              fontSize: 18,
+              fontSize: 20,
             }}
           >
             {user.name.trim()[0]}
           </div>
           <div className="min-w-0">
-            <div className="truncate text-[15px] font-semibold" style={{ color: '#101828' }}>
+            <div className="truncate text-[18px] font-semibold" style={{ color: '#101828' }}>
               {user.name}
             </div>
             <UserMeta user={user} />
@@ -304,7 +304,7 @@ function UserCard({ user, onView }) {
           background: '#F9FAFB',
           border: '1px solid #F3F4F6',
           color: '#6A7282',
-          fontSize: 13,
+          fontSize: 15,
           letterSpacing: '0.04em',
           textAlign: 'center',
         }}
@@ -322,9 +322,9 @@ function UserCard({ user, onView }) {
         style={{ borderTop: '1px solid #F3F4F6', paddingTop: 14 }}
       >
         <StatusBadge status={user.status} />
-        <span className="qt-card-cta inline-flex items-center text-[13px]" style={{ gap: 6 }}>
+        <span className="qt-card-cta inline-flex items-center text-[17px]" style={{ gap: 6 }}>
           <span>عرض التفاصيل</span>
-          <Icon name="eye" size={15} />
+          <Icon name="eye" size={17} />
         </span>
       </div>
     </div>
@@ -497,7 +497,7 @@ export default function Users() {
             {error}
           </div>
         ) : !users ? (
-          <div className="py-16 text-center text-sm text-slate-400">جاري التحميل...</div>
+          <div className="py-16 text-center text-[15px] text-slate-400">جاري التحميل...</div>
         ) : rows.length === 0 ? (
           <div className="py-16 text-center text-sm text-slate-400">لا توجد نتائج مطابقة</div>
         ) : (

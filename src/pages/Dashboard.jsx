@@ -136,11 +136,11 @@ function StatCard({ stat }) {
 
       <div className="relative flex items-center justify-between gap-3">
         <div>
-          <div className="text-[15px] text-slate-700">{stat.title}</div>
+          <div className="text-[18px] text-slate-700">{stat.title}</div>
           <div className="text-[28px] font-bold leading-tight" style={{ color: t.value }}>
             {stat.value.toLocaleString('en-US')}
           </div>
-          <div className="text-[13px] text-slate-400">{stat.hint}</div>
+          <div className="text-[16px] text-slate-400">{stat.hint}</div>
         </div>
         <div
           className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
@@ -190,7 +190,7 @@ function AlertRow({ item, onReview }) {
           <div className="text-lg font-bold" style={{ color: '#F54900' }}>
             {item.risk}
           </div>
-          <div className="text-[13px] text-slate-400">مؤشر الخطر</div>
+          <div className="text-[16px] text-slate-400">مؤشر الخطر</div>
         </div>
         <button
           type="button"
@@ -339,7 +339,7 @@ export default function Dashboard() {
             <div className="flex items-center justify-between px-6 py-5">
               <div className="flex items-center gap-2.5">
                 <div className="h-2.5 w-2.5 rounded-full" style={{ background: '#FF6900' }} />
-                <div className="text-[15px] font-bold text-slate-900">
+                <div className="text-[18px] font-bold text-slate-900">
                   التنبيهات العاجلة — تحتاج تدخل فوري
                 </div>
               </div>
@@ -376,7 +376,7 @@ export default function Dashboard() {
                 <div key={d.key}>
                   <div className="mb-1 flex items-center justify-between">
                     <span className="text-xs text-slate-600">{d.label}</span>
-                    <span className="text-[15px] font-bold text-slate-900">
+                    <span className="text-[18px] font-bold text-slate-900">
                       {toArabicDigits(d.count)}
                     </span>
                   </div>

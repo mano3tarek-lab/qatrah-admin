@@ -201,13 +201,13 @@ function SidebarContent({ admin, menu, onNavigate }) {
             <img src={qatrahText} alt="QATRAH" style={{ width: 88, marginTop: -6 }} />
           </div>
         </div>
-        <div className="mt-4 text-[13px] text-slate-400">لوحة التحكم و الإدارة</div>
+        <div className="mt-4 text-[16px] text-slate-400">لوحة التحكم و الإدارة</div>
       </div>
 
       <div className="mx-5 border-t border-white/10" />
 
       <nav className="flex-1 px-3 pt-5">
-        <div className="px-3 pb-3 text-[13px] text-slate-400">القائمة الرئيسية</div>
+        <div className="px-3 pb-3 text-[16px] text-slate-400">القائمة الرئيسية</div>
         <div className="flex flex-col gap-1">
           {menu.map((item) => {
             const isActive = Boolean(item.path) && pathname.startsWith(item.path)
@@ -263,7 +263,7 @@ function SidebarContent({ admin, menu, onNavigate }) {
           </div>
           <div className="min-w-0 leading-tight">
             <div className="text-sm font-semibold">{admin?.name}</div>
-            <div dir="ltr" className="truncate text-right text-[13px] text-slate-400">
+            <div dir="ltr" className="truncate text-right text-[16px] text-slate-400">
               {admin?.email}
             </div>
           </div>
