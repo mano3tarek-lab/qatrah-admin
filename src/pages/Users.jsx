@@ -47,7 +47,8 @@ async function fetchUsersPage(page) {
     data = data.data ?? data.users ?? data.items
   }
   if (!Array.isArray(data)) throw new Error('صيغة قائمة المستخدمين غير متوقعة من الخادم')
-  return { list: data, lastPage: Number(meta?.last_page ?? result?.last_page ?? 1) || 1 }
+  const lastPage = Number(meta?.last_page ?? meta?.meta?.last_page ?? result?.last_page ?? result?.meta?.last_page ?? 1)
+  return { list: data, lastPage: Number.isFinite(lastPage) ? lastPage : 1 }
 }
 
 async function getUsers() {
@@ -58,11 +59,11 @@ async function getUsers() {
     all = all.concat((await fetchUsersPage(p)).list)
   }
 
-  return all.map((user) => {
+  return all.map((user, index) => {
     const profile = user.profile ?? {}
     const name = user.name ?? user.full_name ?? profile.name ?? profile.full_name
-    const id = user.id ?? user.user_id
-    if (!name || id === undefined) throw new Error('بيانات مستخدم غير مكتملة من الخادم')
+      ?? user.username ?? `مستخدم ${index + 1}`
+    const id = user.id ?? user.user_id ?? profile.id ?? profile.user_id ?? `row-${index + 1}`
     const status = resolveStatus(user)
     const colors = { review: '#FF6900', verified: '#00A63E', active: '#2B7FFF', banned: '#82181A' }
     const blood = user.bloodType ?? user.blood_type ?? user.blood_group ?? profile.blood_type ?? '—'

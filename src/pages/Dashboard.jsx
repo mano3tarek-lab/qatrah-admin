@@ -27,9 +27,9 @@ function firstValue(source, keys) {
 }
 
 function numberValue(source, keys, label) {
-  const value = Number(firstValue(source, keys))
-  if (!Number.isFinite(value)) throw new Error(`استجابة الخادم لا تحتوي على ${label}`)
-  return value
+  const rawValue = firstValue(source, keys)
+  const value = Number(rawValue)
+  return rawValue !== undefined && rawValue !== null && Number.isFinite(value) ? value : 0
 }
 
 function getRecords(payload, label) {
@@ -60,11 +60,13 @@ async function getDashboardData() {
     trend: firstValue(stats, [`${card.key}_trend`, `${card.key}Trend`, 'trend']) ?? null,
   }))
 
-  const alerts = getRecords(alertsResponse, 'التنبيهات').map((alert) => {
-    const user = alert.user ?? {}
+  const alerts = getRecords(alertsResponse, 'التنبيهات').map((alert, index) => {
+    const user = alert.user ?? alert.profile ?? {}
     const name = alert.name ?? alert.user_name ?? alert.full_name ?? user.name ?? user.full_name
-    const userId = alert.userId ?? alert.user_id ?? user.id ?? user.user_id
-    if (!name || userId === undefined) throw new Error('بيانات تنبيه غير مكتملة من الخادم')
+      ?? user.username ?? `مستخدم ${index + 1}`
+    const userId = alert.userId ?? alert.user_id ?? user.id ?? user.user_id ?? alert.id
+    if (userId === undefined || userId === null) return null
+    const risk = Number(alert.risk ?? alert.risk_score ?? alert.ai_risk_score ?? 0)
     return {
       ...alert,
       id: alert.id ?? userId,
@@ -72,9 +74,9 @@ async function getDashboardData() {
       name,
       initial: alert.initial ?? name.trim()[0] ?? '',
       description: alert.description ?? alert.reason ?? alert.flag_reason ?? '—',
-      risk: numberValue(alert, ['risk', 'risk_score'], 'مؤشر خطر التنبيه'),
+      risk: Number.isFinite(risk) ? Math.round(risk) : 0,
     }
-  })
+  }).filter(Boolean)
 
   const rawDistribution = summary?.account_statuses
     ?? summary?.distribution
@@ -268,7 +270,7 @@ export default function Dashboard() {
   }, [data, query])
 
   return (
-    <Layout query={query} onQuery={setQuery}>
+    <Layout title="لوحة التحكم" query={query} onQuery={setQuery}>
       <style>{`
         /* اسكرول قائمة التنبيهات */
         .qt-scroll {
